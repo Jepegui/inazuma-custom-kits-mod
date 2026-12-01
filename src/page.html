@@ -16,6 +16,9 @@ header span { color:var(--dim); font-size:13px; }
 #langpick { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:7px; padding:4px 8px; font-size:13px; flex:none; align-self:center; }
 #status { margin:0 0 0 auto; color:var(--dim); font-size:14px; text-align:right; }
 #status.err { color:var(--err); }
+#linkbar { padding:8px 20px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; font-size:13px; flex:none; }
+#linkbar input { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:7px; padding:4px 8px; }
+#linkstate { margin:0; color:var(--dim); } #linkstate.err { color:var(--err); }
 button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:7px; padding:7px 13px; cursor:pointer; }
 button:hover:not(:disabled) { border-color:var(--accent2); }
 button:disabled { opacity:.45; cursor:default; }
@@ -136,19 +139,20 @@ details { border-top:1px solid var(--line); padding-top:10px; } summary { cursor
 </style>
 </head>
 <body>
-<header><h1>Custom Kits</h1><span data-t="sub">Kits and crests for Inazuma Fantasy · version 2.2.0</span><p id="status"></p><select id="langpick" title="Language / Idioma"></select></header>
+<header><h1>Custom Kits</h1><span data-t="sub">Kits and crests for Inazuma Fantasy · version 2.2</span><p id="status"></p><select id="langpick" title="Language / Idioma"></select></header>
+<div id="linkbar" hidden><p id="linkstate"></p><div id="gamepath"><label><span data-t="gp.label">Game’s «mods» folder</span> <input id="gamepathin" size="60" data-t-ph="gp.ph" placeholder="C:\Program Files (x86)\Steam\steamapps\common\INAZUMA ELEVEN Victory Road\mods"></label> <button id="gamepathsave" class="small" data-t="gp.save">Save</button></div></div>
 
 <section id="connect">
-  <h2 data-t="c.title">Connect Fantasy’s «mods» folder</h2>
-  <p data-t="c.where">It is the <b>mods</b> folder inside the game’s folder, next to <b>nie.exe</b> (VRFW, BetterQoL and the other mods are in it). For example:</p>
-  <code>…\Inazuma Eleven Fantasy\app_2799860\depot_2799861\mods</code>
+  <h2 data-t="c.title">Connect the app’s «mods» folder</h2>
+  <p data-t="c.where">It is the <b>mods</b> folder next to <b>custom-kits.html</b> (<b>Custom Kits.bat</b> creates it). Your kits and crests are kept there, so a Fantasy update (it deletes the game’s mods folder) never takes them. For example:</p>
+  <code>C:\Games\Custom Kits\mods</code>
   <div class="btns">
     <button id="resume" class="primary" hidden><span data-t="c.resume">Continue with the folder</span> «<span id="resumename"></span>»</button>
     <button id="pick" class="primary" data-t="c.pick">Choose the mods folder…</button>
   </div>
-  <p data-t="c.blocked" class="warnbox">⚠ Edge and Chrome cannot open folders inside <b>Program Files</b> (or Windows / AppData). Keep this app and the game outside them. If the game is in Steam’s default library (<b>C:\Program Files (x86)\Steam</b>), move it in Steam: <b>Properties → Installed Files → Move install folder</b>.</p>
-  <p data-t="c.ref">Then you can also connect the <b>reference</b> folder (the game’s files, read only): it gives you every kit base, the game’s crests, the 3D view and the player cards. Without it you get the kits without sponsors and crests made from your own pictures.</p>
-  <p data-t="c.perm">Your browser will ask for permission to see and change files in that folder. The app reads the bases already there and only writes inside its own mods (<b>mods\CustomKits</b> and the ones you create in it). Nothing leaves your computer.</p>
+  <p data-t="c.blocked" class="warnbox">⚠ Open the app with <b>Custom Kits.bat</b>: while the app is open, it links each of its mods into the game’s <b>mods</b> folder (you paste where it is after connecting), so the game sees them, even when the game is in <b>Program Files</b>. Edge and Chrome cannot open folders inside Program Files, Windows or AppData, so keep the app itself outside them.</p>
+  <p data-t="c.ref">Then connect the <b>reference</b> folder (the game’s files, read only): it gives you every kit base, the game’s crests, the 3D view and the player cards. Without it you can only make crests from your own pictures.</p>
+  <p data-t="c.perm">Your browser will ask for permission to see and change files in that folder. The app only writes inside it (<b>mods\CustomKits</b> and the mods you create). Nothing leaves your computer.</p>
   <p data-t="c.close">Close the game before you generate or delete a kit or a crest.</p>
 </section>
 

@@ -16,7 +16,7 @@ const toHex = c => '#' + hex2(c[0]) + hex2(c[1]) + hex2(c[2]);
 const fromHex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const tomlStr = s => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\u0000-\u001f]/g, ' ') + '"';
 
-const ARES = ['BetterQoL', 'modules', 'AresNoSponsors', 'assets', 'chr'];
+const ARES = ['BetterQoL', 'modules', 'AresNoSponsors', 'assets', 'chr'];   // VRFW 0.3.x only: the kits made from them keep working, they cannot be edited
 // Several mods can be made with the app, each a folder of its own in mods: CustomKits (the first, its shared names kept
 // as they were) and the ones the user adds. MOD is the one being worked on.
 const FIRST_MOD = 'CustomKits';
@@ -25,8 +25,11 @@ const legacyMod = () => MOD === FIRST_MOD;
 const uidOf = () => store.uid;
 // the kits' shop icons: an atlas of the mod's own
 const iconSub = () => legacyMod() ? 'custom_kits_icons' : `ck_${uidOf()}_icons`;
-const ICON_DIR_OF = () => [MOD, 'assets', 'images', 'menu', '200_icon', '02_icon_item', iconSub()];
+const ICON_DIR_OF = () => [MOD, 'Interface', 'Images', iconSub()];
+// a kit texture (its game path under chr\, e.g. _uniform/u051201/x.g4tx) in the mod: VRFW 0.4.0 does not read folders named _…
+const texAt = parts => [MOD, 'Framework', 'GameFiles', 'chr', ...parts.map(p => p.replace(/^_/, ''))];
 const STATE_TAG = '# CUSTOMKITS ';
+const SHOP_TOML = 'Items/Shop/Merges/custom_kits.toml';   // where VictoryRoadDeluxe and InazumaFantasy keep their shop merges
 // The names the game knows a kit by. The item's name is what a save remembers as bought, so it never comes back: a kit
 // made after another was deleted gets a new one (kit_<mod id>_<number>; the kits made before 2.1 keep kit_0001…). The
 // texture slot (u<block><slot>01) can be reused: the game remembers nothing of it.
@@ -52,7 +55,7 @@ const DEFAULT_TAB = 8;   // the series with the fewest kits of the game
 const tabOf = () => SERIES.find(x => x[0] === (store.tab ?? DEFAULT_TAB));
 let store = { rev: 0, next: 0, kits: [], emblems: [], nextEm: 0 };   // what was made with this tool (kept inside the mod)
 let allMods = [];                   // every mod made with the app in the mods folder: { folder, store }
-const FILES_REV = 3;   // raise when modFiles() writes something new
+const FILES_REV = 13;   // raise when modFiles() writes something new
 let mode = 'kit';                   // what the side list offers: 'kit' or 'emblem'
 let cur = null;                     // the kit being edited
 let busy = false;
@@ -66,10 +69,20 @@ async function writeAt(path, data) {
   const w = await fh.createWritable(); await w.write(data); await w.close();
 }
 async function removeAt(path, recursive = false) { try { const d = await dirAt(path.slice(0, -1)); await d.removeEntry(path[path.length - 1], { recursive }); } catch (e) { /* not there */ } }
+// moves every file below `from` into `to` (merging), then deletes `from`: the old layout's folders of a mod
+async function moveTree(from, to) {
+  let d; try { d = await dirAt(from); } catch (e) { return; }
+  const list = []; for await (const [n, h] of d.entries()) list.push([n, h]);
+  for (const [n, h] of list) {
+    if (h.kind === 'directory') await moveTree([...from, n], [...to, n]);
+    else { try { await dirAt(to); await (await dirAt(to)).getFileHandle(n); } catch (e) { await writeAt([...to, n], await (await h.getFile()).arrayBuffer()); } }
+  }
+  await removeAt(from, true);
+}
 async function readRange(file, start, len) { return new Uint8Array(await file.slice(start, start + len).arrayBuffer()); }
 const aresPath = rel => [...ARES, ...rel.split('/')];
 const ALL_BASES = [...REF_CATALOG, ...ARES_CATALOG];
-const bases = () => refRoot ? ALL_BASES : ARES_CATALOG;
+const bases = () => refRoot ? REF_CATALOG : [];
 const findBase = k => ALL_BASES.find(b => b.id === k.base && b.src === (k.src || 'ares'));
 function texFile(base, t) {
   const path = typeof t === 'string' ? t : t.path, src = (typeof t === 'object' && t.src) || base.src;
@@ -134,8 +147,8 @@ async function connectRef1(ask) {
 }
 function renderRefBox() {
   const box = $('#refbox'); box.textContent = '';
-  if (refRoot) { box.append(el('p', { class: 'hint ok', text: mode === 'emblem' ? T('Reference folder connected: the game’s crests are below.') : T('Reference folder connected: {n} bases.', { n: REF_CATALOG.length + ARES_CATALOG.length }) })); return; }
-  box.append(el('p', { class: 'hint', text: mode === 'emblem' ? T('Without the reference folder you can only make crests from your own pictures. Connect it to start from the game’s crests.') : T('You only have the {n} kits without sponsors. Connect the reference folder to get {m} more.', { n: ARES_CATALOG.length, m: REF_CATALOG.length }) }),
+  if (refRoot) { box.append(el('p', { class: 'hint ok', text: mode === 'emblem' ? T('Reference folder connected: the game’s crests are below.') : T('Reference folder connected: {n} bases.', { n: bases().length }) })); return; }
+  box.append(el('p', { class: 'hint', text: mode === 'emblem' ? T('Without the reference folder you can only make crests from your own pictures. Connect it to start from the game’s crests.') : T('Connect the reference folder to get the {m} kit bases.', { m: REF_CATALOG.length }) }),
     el('button', { class: 'primary small', text: T('Connect the reference folder…'), onclick: () => connectRef(true) }));
 }
 async function connect(saved) {
@@ -146,8 +159,9 @@ async function connect(saved) {
     else h = await window.showDirectoryPicker({ mode: 'readwrite', id: 'inazuma-mods' });
   } catch (e) { return; }
   root = h;
-  try { await dirAt(['VRFW']); } catch (e) { status(T('That does not look like Fantasy’s «mods» folder (there is no VRFW folder in it). Choose …\\depot_2799861\\mods.'), 'err'); root = null; return; }
-  try { await dirAt(ARES); } catch (e) { status(T('The kits without sponsors were not found (BetterQoL\\modules\\AresNoSponsors). Check that BetterQoL is installed.'), 'err'); root = null; return; }
+  // the app's own mods folder: Custom Kits.bat links its mods into the game's (a Fantasy update deletes the game's mods folder)
+  const isGame = async () => { for (const n of ['VRFW.vrmod', 'VRFW']) { try { await h.getFileHandle(n); return true; } catch (e) { try { await h.getDirectoryHandle(n); return true; } catch (e2) { /* not this one */ } } } return false; };
+  if (await isGame()) { status(T('That is the game’s «mods» folder. Choose the «mods» folder next to custom-kits.html: the app links its mods into the game.'), 'err'); root = null; return; }
   try { await idb('readwrite', s => s.put(h, 'mods')); } catch (e) { /* not remembered, that is all */ }
   await loadMods(); renderModPick();
   status('');
@@ -158,11 +172,34 @@ async function connect(saved) {
   // the mods' files as this version of the app writes them (the state in mod.toml, …): rewritten once
   await forEachMod(async () => {
     if ((store.kits.length || store.emblems.length) && store.filesRev !== FILES_REV) {
-      try { store.filesRev = FILES_REV; await writeMod(); } catch (e) { console.error(e); }
+      try { store.filesRev = FILES_REV; await writeMod(); } catch (e) { console.error(e); status(T('Could not create the mod: ') + e.message, 'err'); }
     }
   });
   await connectRef(false);
   if (!refRoot) await renderBases();
+  $('#linkbar').hidden = false;
+  try { $('#gamepathin').value = (await (await fileAt(['game-path.txt'])).text()).trim(); } catch (e) { /* not given yet */ }
+  $('#gamepathsave').onclick = async () => { await writeAt(['game-path.txt'], new TextEncoder().encode($('#gamepathin').value.trim().replace(/^"|"$/g, ''))); status(T('Saved. The mods are linked in a few seconds.'), 'ok'); };
+  watchLink(); setInterval(watchLink, 5000);
+}
+// tells link-mods.ps1 the app is open, and shows what it last wrote (mods\game-link.txt, every 3 s while it runs)
+async function watchLink() {
+  const box = $('#linkstate'); if (!box) return;
+  try { await writeAt(['.app-open'], new TextEncoder().encode(String(Date.now()))); } catch (e) { /* only a sign of life */ }
+  let f = null; try { f = await fileAt(['game-link.txt']); } catch (e) { /* the script never ran */ }
+  if (!f || Date.now() - f.lastModified > 20000) { box.className = 'err'; box.textContent = T('The mods are not linked to the game: open the app with «Custom Kits.bat» (while the app is open, it links them).'); return; }
+  const lines = (await f.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean), out = [];
+  let ok = 0;
+  for (const l of lines) {
+    const [what, mod, ...rest] = l.split(' ');
+    if (what === 'nogame') out.push(T('Paste the game’s «mods» folder below (copy it from the address bar of the File Explorer), so the app can link its mods into it.'));
+    else if (what === 'badgame') out.push(T('That is not the game’s «mods» folder: it must be the «mods» folder next to nie.exe.'));
+    else if (what === 'linked') ok++;
+    else if (what === 'exists') out.push(T('«{mod}» is not linked: the game’s mods folder already has a folder with that name (an older copy). Delete that folder.', { mod }));
+    else if (what === 'error') out.push(T('«{mod}» could not be linked: {err}', { mod, err: rest.join(' ') }));
+  }
+  box.className = out.length ? 'err' : 'ok';
+  box.textContent = out.length ? out.join(' ') : T('Linked to the game: {n} mod(s).', { n: ok });
 }
 // runs fn with each mod as the current one, then comes back to the one chosen
 async function forEachMod(fn) {
@@ -193,7 +230,7 @@ const folderFor = name => {
 };
 async function newMod() {
   if (busy) return;
-  const name = (prompt(T('Name of the new mod, as the launcher will show it (for example «Liga Portugal Kits»):')) || '').trim();
+  const name = (prompt(T('Name of the new mod, as the game’s Mods screen will show it (for example «Liga Portugal Kits»):')) || '').trim();
   if (!name) return;
   if (anyEdit() && !confirm(T('You have changes not generated yet. Switch to another mod anyway?'))) return;
   let folder = folderFor(name), i = 2;
@@ -206,13 +243,13 @@ async function newMod() {
     await writeMod();
     try { localStorage.setItem('customkits-mod', MOD); } catch (e) { /* not remembered */ }
     renderModPick(); renderMyKits(); showStep();
-    status(T('Mod «{name}» created (folder mods\\{folder}). Switch it on in the launcher’s Mods page.', { name, folder }), 'ok');
+    status(T('Mod «{name}» created (folder mods\\{folder}). Switch it on in the game’s Mods screen.', { name, folder }), 'ok');
   } catch (e) { console.error(e); status(T('Could not create the mod: ') + e.message, 'err'); }
   busy = false;
 }
 async function renameMod() {
   if (busy) return;
-  const name = (prompt(T('New name of «{name}», as the launcher shows it:', { name: modName() }), modName()) || '').trim();
+  const name = (prompt(T('New name of «{name}», as the game’s Mods screen shows it:', { name: modName() }), modName()) || '').trim();
   if (!name || name === modName()) return;
   busy = true;
   try { store.name = name; store.rev++; await writeMod(); renderModPick(); status(T('Renamed. The folder stays mods\\{folder}.', { folder: MOD }), 'ok'); }
@@ -240,8 +277,8 @@ async function migrateNames() {
       const f = k.files[ti], t = base.textures[ti]; if (!f || (t && t.kind)) continue;
       const parts = f.split('/'), want = texName(kitSlot(k), ti, t) + '.g4tx';
       if (parts[parts.length - 1] === want) continue;
-      const bytes = new Uint8Array(await (await fileAt([MOD, 'assets', 'chr', ...parts])).arrayBuffer());
-      await writeAt([MOD, 'assets', 'chr', ...parts.slice(0, -1), want], bytes);
+      const bytes = new Uint8Array(await (await fileAt(texAt(parts))).arrayBuffer());
+      await writeAt(texAt([...parts.slice(0, -1), want]), bytes);
       k.files[ti] = [...parts.slice(0, -1), want].join('/'); delete k.busts; moved++;
     }
   }
@@ -341,7 +378,7 @@ function buildPalette(px, n, alpha = false) {
 const kitFileOf = ti => cur && cur.from && cur.from.files && cur.from.files[ti];
 function srcFile(ti) {
   const f = kitFileOf(ti);
-  return f ? fileAt([MOD, 'assets', 'chr', ...f.split('/')]) : texFile(cur.base, cur.base.textures[ti]);
+  return f ? fileAt(texAt(f.split('/'))) : texFile(cur.base, cur.base.textures[ti]);
 }
 async function loadTexture(ti) {
   const t = cur.tex[ti]; if (t.images) return;
@@ -417,31 +454,31 @@ function drawIcon(cv, body, accent) {
 }
 function modFiles() {
   const out = {}, kits = store.kits;
-  // the state line is a TOML comment: the launcher skips it, and mod.toml is never deleted
+  // the state line is a TOML comment: VRFW skips it, and mod.toml is never deleted
   out['mod.toml'] = `id = "${MOD}"
 name = ${tomlStr(modName())}
 version = "1.0.${store.rev}"
+vrfw = "0.4.0"
 author = "local"
 description = "Kits and crests made with the Custom Kits app, sold in the General Store. The game's own stay as they are."
 priority = 0
-type = "content"
 tags = ["Teams"]
 updated = "${new Date().toISOString().slice(0, 10)}"
 prefix = "${MOD}"
-folder = "${MOD}"
-requires = ["VRFW>=0.3.0", "BetterQoL>=0.3.0"]
-optional = ["InazumaFantasy"]
 conflicts = []
 # starts switched OFF: turned on in the Mods screen
 default_enabled = false
 ${STATE_TAG}${JSON.stringify(store)}
+
+[dependencies]
+VRFW = ">=0.4.0"
+
+[dependencies.VictoryRoadDeluxe]
+optional = true
 `;
-  out['changelog.toml'] = `schema = "VRFW.changelog/1"\n\n[[release]]\nicon = "general"\nnotes = [\n    "Kits made: ${kits.length}",\n    "Crests made: ${store.emblems.length}",\n]\n`;
-  // the launcher's name and description: English in every language
-  const desc = 'Kits and crests made with the Custom Kits app, sold in the General Store. The game\'s own stay as they are.';
-  out['text/keys.toml'] = `schema = "VRFW.text_key/1"\ndefault_lang = "en"\n` + LANGS.map(l => `\n[${l}.new]\nmod_name = ${tomlStr(modName())}\nmod_description = ${tomlStr(desc)}\n`).join('');
+  out['changelog.toml'] = `type = "VRFW.Changelog"\nschema = 1\n\n[edit]\nicon = "general"\nnotes.en = [\n    "Kits made: ${kits.length}",\n    "Crests made: ${store.emblems.length}",\n]\n`;
   if (!kits.length && !store.emblems.length) return out;
-  let looks = `# Custom Kits: clothes and kit rows (generated by the kit maker; do not edit)\n\nschema = "VRFW.look/2"\n`, kitRows = '';
+  let looks = `# Custom Kits: clothes and kit rows (generated by the kit maker; do not edit)\n\ntype = "VRFW.Look"\nschema = 2\n`, kitRows = '';
   for (const k of kits) {
     const base = findBase(k); if (!base) continue;
     const done = new Set(), name = (m, ti) => `${kitTag(k)}_${ti}_${m}`, own = ti => ti != null && k.files[ti];
@@ -451,45 +488,54 @@ ${STATE_TAG}${JSON.stringify(store)}
       for (const [from, ti] of Object.values(m.cells)) {
         if (done.has(from + '|' + ti)) continue; done.add(from + '|' + ti);
         const arm = own(sl[from]) ? `, sleeve_texture = "${k.files[sl[from]]}"` : '';
-        looks += `\n[[clothes]]\nmodel = "${name(from, ti)}"\nfrom = "${from}"\ncells = { upper_texture = "${k.files[ti]}"${arm} }\n`;
+        looks += `\n[[VRFW.LookClothes]]\nid = "${name(from, ti)}"\nfrom = "${from}"\ncells = { upper_texture = "${k.files[ti]}"${arm} }\n`;
       }
       // gloves and boots: a model of their own only when they were changed (the first row holds the texture, as the game's)
       for (const [kind, key] of [['gloves', 'glove'], ['shoes', 'shoesF'], ['shoes', 'shoesK']]) {
         const e = m.extra && m.extra[key]; if (!e || !own(e[1]) || done.has(kind + '|' + e.join('|'))) continue;
         done.add(kind + '|' + e.join('|'));
         const t = base.textures[e[1]], rows = ['{ texture = "' + k.files[e[1]] + '" }', ...Array(Math.max(0, (t.rows || 1) - 1)).fill('{}')];
-        looks += `\n[[${kind}]]\nmodel = "${name(e[0].replace(/^0x/, 'id'), e[1])}"\nfrom = ${idOf(e[0])}\nrows = [${rows.join(', ')}]\n`;
+        looks += `\n[[VRFW.Look${kind === 'gloves' ? 'Gloves' : 'Shoes'}]]\nid = "${name(e[0].replace(/^0x/, 'id'), e[1])}"\nfrom = ${idOf(e[0])}\nrows = [${rows.join(', ')}]\n`;
       }
     }
     for (const m of base.models) for (const [r, col] of [['F', 'uniformFielderModelIdCrc'], ['K', 'uniformKeeperModelIdCrc']]) {
       const v = k.num && k.num[m.type + r], c = m.cells[col];
-      if (v && c) looks += `\n[[number]]\nclothes = "${name(c[0], c[1])}"\nfill = "${v[0]}"\noutline = "${v[1]}"\n`;
+      if (v && c) looks += `\n[[VRFW.LookNumber]]\nclothes = "${name(c[0], c[1])}"\nfill = "${v[0]}"\noutline = "${v[1]}"\n`;
     }
-    kitRows += `\n[[kit]]\nid = "${MOD}.${kitItem(k)}"\nfrom = 0x${k.base.toString(16).toUpperCase().padStart(8, '0')}\n`;
+    kitRows += `\n[[add]]\nid = "${kitItem(k)}"\ngame_id = "${MOD}.${kitItem(k)}"\nfrom = 0x${k.base.toString(16).toUpperCase().padStart(8, '0')}\n`;
+    // before [[add.model]]: a table after an array of tables would belong to the last model
+    kitRows += `[add.item]\nid = "${kitItem(k)}"\nbase = "${tabOf() ? tabOf()[2] : base.item}"\ncategory = "kit"\nmodel = { uniform = "${MOD}.${kitItem(k)}" }\nicon_key = "${kitIconKey(k)}"\n` + LANGS.map(l => `name.${l} = ${tomlStr(k.name)}\n`).join('');
     for (const m of base.models) {
-      kitRows += `  [[kit.model]]\n  type = ${m.type}\n  [kit.model.cells]\n`;
-      for (const [col, [from, ti]] of Object.entries(m.cells)) kitRows += `  ${col} = "${name(from, ti)}"\n`;
+      kitRows += `[[add.model]]\ntype = ${m.type}\n[add.model.cells]\n`;
+      for (const [col, [from, ti]] of Object.entries(m.cells)) kitRows += `${col} = "${name(from, ti)}"\n`;
       const ex = m.extra || {}, part = e => `"${name(e[0].replace(/^0x/, 'id'), e[1])}"`;
-      if (ex.glove && own(ex.glove[1])) kitRows += `  gloveModelIdCrc = ${part(ex.glove)}\n`;
-      if (ex.shoesF && own(ex.shoesF[1])) kitRows += `  shoesFielderModelIdCrc = ${part(ex.shoesF)}\n`;
-      if (ex.shoesK && own(ex.shoesK[1])) kitRows += `  shoesKeeperModelIdCrc = ${part(ex.shoesK)}\n`;
+      if (ex.glove && own(ex.glove[1])) kitRows += `gloveModelIdCrc = ${part(ex.glove)}\n`;
+      if (ex.shoesF && own(ex.shoesF[1])) kitRows += `shoesFielderModelIdCrc = ${part(ex.shoesF)}\n`;
+      if (ex.shoesK && own(ex.shoesK[1])) kitRows += `shoesKeeperModelIdCrc = ${part(ex.shoesK)}\n`;
     }
   }
-  if (kits.length) out['content/looks/custom_kits.toml'] = looks + kitRows;
-  let items = `schema = "VRFW.item/2"\n# Custom Kits: the kits made with the app (generated; do not edit)\ndefault_lang = "en"\n`;
-  let images = `schema = "VRFW.image/1"\n`, shop = `schema = "VRFW.shop/2"\n\n[[edit]]\ntarget = "InazumaFantasy.general_store"\n`;
+  // layout v2 (VRFW 0.4.0): the kits with their item (the framework's own example: [[add]] … [add.item]), the clothes,
+  // the icons (an image of the mod's own atlas, served for the game's kit icon atlas) and the General Store rows
+  const meshes = new Set(), price = x => Math.max(0, Math.min(9999, x.price ?? 1)), sold = [];
+  let images = `type = "VRFW.Image"\nschema = 1\n`;
   for (const k of kits) {
     const base = findBase(k); if (!base) continue;
-    items += `\n[[item]]\nname = "${kitItem(k)}"\nbase = "${tabOf() ? tabOf()[2] : base.item}"\ncategory = "kit"\nmodel = { uniform = "${MOD}.${kitItem(k)}" }\nicon_key = "${kitIconKey(k)}"\n` + LANGS.map(l => `  [item.text.${l}]\n  name = ${tomlStr(k.name)}\n`).join('');
-    images += `\n[[texture]]\natlas = "#/menu/200_icon/02_icon_item/${iconSub()}.g4tx"\nname = "${kitIconKey(k)}"\npng = "${iconSub()}/${kitIconKey(k)}.png"\n`;
-    shop += `\n  [[edit.entry]]\n  item = "${kitItem(k)}"\n  price = ${Math.max(0, Math.min(9999, k.price ?? 1))}\n  currency = "tk_bb000001"\n  stock = 1\n`;
+    k.files.filter(Boolean).forEach(f => meshes.add(f.split('/')[1]));
+    images += `\n[[VRFW.ImageRecipe]]\nid = "${kitIconKey(k)}"\npng = "${kitIconKey(k)}.png"\n\n[[VRFW.ImageTexture]]\natlas = "#/menu/200_icon/02_icon_item/${iconSub()}.g4tx"\nid = "${kitIconKey(k)}"\nrecipe = "${kitIconKey(k)}"\nsize = [256, 256]\n`;
+    sold.push(`  { item = "${MOD}.${kitItem(k)}", price = ${price(k)}, stock = 1 },`);
   }
-  if (kits.length) out['content/items/kits.toml'] = items;
-  if (kits.length) out['content/images/menu/200_icon/02_icon_item/custom_kits_icons.toml'] = images;
-  if (kits.length) out['content/sprite_redirects/kit_icons.toml'] = `schema = "VRFW.sprite_redirect/1"\n\n[[VRFW.SpriteRedirect]]\nname = "${legacyMod() ? 'kit_icons' : `kit_icons_${uidOf()}`}"\natlas = "#/menu/200_icon/02_icon_item/icon_item07.g4tx"\nown_atlas = "#/menu/200_icon/02_icon_item/${iconSub()}.g4tx"\nsprites = [${kits.map(k => `"${kitIconKey(k)}"`).join(', ')}]\n`;
+  const gameFile = path => `type = "VRFW.Game.File"\nschema = 1\n\n[[add]]\ngame_path = "${path}"\n`;
+  if (kits.length) {
+    out['Teams/Kits/looks.toml'] = looks;
+    out['Teams/Kits/kits.toml'] = `type = "VRFW.Kit"\nschema = 1\n# Custom Kits: the kits made with the app and their items (generated; do not edit)\n` + kitRows;
+    out[`Interface/Images/${iconSub()}/image.toml`] = images;
+    out['Interface/Sprites/kit_icons.toml'] = `type = "VRFW.Game.SpriteRedirect"\nschema = 1\n\n[[add]]\nid = "${legacyMod() ? 'kit_icons' : `kit_icons_${uidOf()}`}"\natlas = "#/menu/200_icon/02_icon_item/icon_item07.g4tx"\nown_atlas = "#/menu/200_icon/02_icon_item/${iconSub()}.g4tx"\nsprites = [${kits.map(k => `"${kitIconKey(k)}"`).join(', ')}]\n`;
+    for (const m of meshes) out[`Framework/GameFiles/chr/uniform/${m}/game_file.toml`] = gameFile(`chr/_uniform/${m}`);
+    if (kits.some(k => (k.busts || []).length)) out[`${BUST_DIR.join('/')}/game_file.toml`] = gameFile(BUST_DIR.slice(2).join('/'));
+  }
   emblemFiles(out);
-  for (const e of store.emblems) shop += `\n  [[edit.entry]]\n  item = "${emblemItem(e)}"\n  price = ${Math.max(0, Math.min(9999, e.price ?? 1))}\n  currency = "tk_bb000001"\n  stock = 1\n`;
-  out['addons/InazumaFantasy/content/shops/kits.toml'] = shop;
+  for (const e of store.emblems) sold.push(`  { item = "${MOD}.${emblemItem(e)}", price = ${price(e)}, stock = 1 },`);
+  if (sold.length) out[SHOP_TOML] = `type = "VRFW.Shop.Merge"\nif_mod = "VictoryRoadDeluxe"\nread_order = "4VictoryRoadDeluxe"\nschema = 1\n# Custom Kits: the kits and crests made with the app, sold in VictoryRoadDeluxe's General Store\n\n[[add]]\nid = "custom_kits"\nmerge = "VictoryRoadDeluxe.shops"\nextra_items = [\n${sold.join('\n')}\n]\n`;
   return out;
 }
 async function writeMod() {
@@ -503,10 +549,17 @@ async function writeMod() {
   }
   // leftovers of the first tests (X variants) and files of kits that are gone
   await removeAt(['MeusKits'], true);   // the test mod this tool replaces
-  const optional = ['content/looks/custom_kits.toml', 'content/items/kits.toml', 'content/images/menu/200_icon/02_icon_item/custom_kits_icons.toml', 'content/sprite_redirects/kit_icons.toml', 'addons/InazumaFantasy/content/shops/kits.toml', ...EMBLEM_TOMLS];
+  const optional = ['Teams/Kits/looks.toml', 'Teams/Kits/kits.toml', 'Teams/Kits/shop.toml', SHOP_TOML, 'Interface/Sprites/kit_icons.toml', ...EMBLEM_TOMLS];
+  // VRFW 0.4.0 (layout v2) reads no assets\, content\, addons\ or text\ in a mod: their files move to Framework\GameFiles\ and Interface\Images\ (other top folders than Characters, Framework, Interface, Items, Match, Modes, Teams, Techniques are not read)
+  await moveTree([MOD, 'assets', 'images', 'menu', '200_icon', '02_icon_item'], [MOD, 'Interface', 'Images']);
+  await moveTree([MOD, 'assets'], [MOD, 'Framework', 'GameFiles']);
+  await moveTree([MOD, 'Images'], [MOD, 'Interface', 'Images']);   // the first 0.4.0 test builds
+  await moveTree([MOD, 'GameFiles'], [MOD, 'Framework', 'GameFiles']);
+  await moveTree([MOD, 'Framework', 'GameFiles', 'chr', '_uniform'], [MOD, 'Framework', 'GameFiles', 'chr', 'uniform']);
+  for (const d of ['content', 'addons', 'text']) await removeAt([MOD, d], true);
   for (const p of optional) if (!(p in files)) await removeAt([MOD, ...p.split('/')]);
   try {
-    const uni = await dirAt([MOD, 'assets', 'chr', '_uniform']);
+    const uni = await dirAt([MOD, 'Framework', 'GameFiles', 'chr', 'uniform']);
     const keep = new Set(store.kits.flatMap(k => k.files.filter(Boolean).map(f => f.split('/').slice(1).join('/'))));
     for await (const [mesh, dh] of uni.entries()) if (dh.kind === 'directory') {
       const names = []; for await (const [n, fh] of dh.entries()) if (fh.kind === 'file') names.push(n);
@@ -1033,7 +1086,7 @@ async function generate() {
       const bytes = new Uint8Array(await (await srcFile(ti)).arrayBuffer()), g = G4TX.parse(bytes);
       for (const im of cur.tex[ti].images || []) if (edited(im)) { G4TX.replaceEntry(bytes, g.ents.find(x => x.name === im.entry), finalPixels(im)); await sleep(); }
       const dir = t.path.split('/').slice(0, -1), fname = texName(slot, ti, t) + '.g4tx';
-      await writeAt([MOD, 'assets', 'chr', ...dir, fname], bytes);
+      await writeAt(texAt([...dir, fname]), bytes);
       files.push([...dir, fname].join('/'));
     }
     status(T('Saving the icon and the mod’s files…')); await sleep(30);
@@ -1052,7 +1105,7 @@ async function generate() {
     renderMyKits(); status('');
     cur.finished = true;
     if (old) doneSteps(name, [T('Close and reopen the game: whoever already bought it sees the new version (nothing to buy again).')]);
-    else doneSteps(name, [T('On the launcher’s Mods page, check that «{mod}» is switched on.', { mod: modName() }), T('Open the game through Steam and choose Fantasy.'), T('Go to the General Store (General Store → Kits). The kit costs {price}.', { price: tokens(price) })]);
+    else doneSteps(name, [T('In the game’s Mods screen, check that «{mod}» is switched on.', { mod: modName() }), T('Open the game through Steam.'), T('Go to the General Store (General Store → Kits). The kit costs {price}.', { price: tokens(price) })]);
   } catch (e) { console.error(e); status(T('Something went wrong while generating: ') + e.message, 'err'); }
   busy = false; $('#next').disabled = false; showStep();
 }

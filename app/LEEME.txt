@@ -1,48 +1,49 @@
-Custom Kits 2.2.0 - equipaciones y escudos para Inazuma Fantasy
-===============================================================
+Custom Kits 2.2 - equipaciones y escudos para Inazuma Fantasy
+=============================================================
 
 Qué es
   Una aplicación que funciona en tu PC (en Microsoft Edge o Google Chrome) y
   crea equipaciones y escudos nuevos para Inazuma Fantasy. Se venden en la
-  tienda general del juego. Las equipaciones y los escudos del juego no cambian.
+  tienda general de Victory Road Deluxe. Las equipaciones y los escudos del
+  juego no cambian.
   La aplicación está en inglés, portugués y español (elige arriba a la derecha).
 
 Necesitas
   - Windows con Microsoft Edge (viene con Windows) o Google Chrome.
-  - Inazuma Fantasy instalado, con VRFW y BetterQoL en la carpeta mods.
-  - Opcional, pero recomendado: una carpeta "reference" con los archivos del
-    juego (data\dx11 y data\common). Te da todas las bases de equipaciones,
-    los escudos del juego, la vista 3D y las tarjetas de los jugadores.
-    Viene en el mismo zip que la aplicación: es la carpeta reference
-    junto a este archivo.
-    Sin ella tienes las equipaciones sin patrocinadores y los escudos hechos
-    con tus propias imágenes.
+  - Inazuma Fantasy 0.4.0 o posterior (con VRFW 0.4.0 y Victory Road Deluxe).
+  - La carpeta "reference" con los archivos del juego (data\dx11 y
+    data\common), junto a este archivo. Te da todas las bases de
+    equipaciones, los escudos del juego, la vista 3D y las tarjetas de los
+    jugadores. Sin ella solo puedes hacer escudos con tus propias imágenes.
 
 Cómo usarla
-  1. Descomprime todo primero (la aplicación no funciona desde dentro de un zip),
-     PERO NO dentro de la carpeta mods del juego: la aplicación no es un mod.
-     Tampoco dentro de Program Files (mira abajo).
-     Abre "Custom Kits.bat".
-  2. Elige la carpeta mods del juego (la que está junto a nie.exe) y después
-     "Conectar la carpeta reference..." y elige la carpeta reference.
-  3. Elige qué quieres crear: una equipación o un escudo.
-  4. Al final, activa el mod "Custom Kits" en la página Mods del launcher.
+  1. Descomprime todo en una carpeta propia (por ejemplo C:\Games\Custom Kits):
+     NO dentro de la carpeta mods del juego y NO dentro de Program Files.
+     La aplicación no funciona desde dentro de un zip.
+  2. Abre siempre la aplicación con "Custom Kits.bat". Crea una carpeta "mods"
+     junto a la aplicación y, mientras la aplicación está abierta, enlaza tus
+     mods con la carpeta mods del juego.
+  3. Elige la carpeta mods de la aplicación (la que está junto a
+     custom-kits.html). En la barra de arriba, pega la carpeta mods del juego
+     (la que está junto a nie.exe) y pulsa "Guardar".
+  4. "Conectar la carpeta reference..." y elige la carpeta reference.
+  5. Crea una equipación o un escudo y activa el mod "Custom Kits" en la
+     pantalla Mods del juego.
   Cierra siempre el juego antes de generar o borrar algo.
 
 Notas
-  - La aplicación solo escribe dentro de sus propios mods (mods\CustomKits y los
-    que crees con "+ Nuevo"). Nada sale de tu ordenador.
+  - Tus mods se guardan en la carpeta mods de la aplicación, así que una
+    actualización de Fantasy (el instalador borra la carpeta mods del juego)
+    no se los lleva: vuelve a abrir la aplicación con "Custom Kits.bat" y
+    quedan enlazados otra vez.
+  - El juego puede quedarse en Program Files; solo la aplicación tiene que
+    estar fuera (Edge y Chrome no abren carpetas dentro de Program Files,
+    Windows o AppData).
+  - La aplicación solo escribe dentro de sus propios mods (mods\CustomKits y
+    los que crees con "+ Nuevo"). Nada sale de tu ordenador.
   - En "Mis creaciones", "Editar" cambia una equipación que ya hiciste (quien
     ya la compró tiene la versión nueva) y "Copiar" empieza una nueva a partir de ella.
   - Varios mods: arriba, "+ Nuevo" crea otro con su propio nombre, que se activa
-    o desactiva por separado en el launcher.
+    o desactiva por separado en la pantalla Mods del juego.
   - Antes de borrar una equipación o un escudo, quítalo de tus equipos.
   - No uses el modo online ni el cross-save con mods.
-
-Program Files
-  Edge y Chrome no dejan que una página abra carpetas dentro de Program Files,
-  Program Files (x86), Windows o AppData. Mantén esta aplicación Y el juego
-  fuera de ellas. Si el juego está en la biblioteca predeterminada de Steam
-  (C:\Program Files (x86)\Steam), muévelo en Steam: clic derecho en el juego >
-  Propiedades > Archivos instalados > Mover carpeta de instalación, a otra
-  biblioteca (por ejemplo D:\SteamLibrary).

@@ -6,7 +6,7 @@
 // navel …) are asked as <mesh>_<texture>_00 (u090141_u119601_20_00), as the game's and IECross's own kit cards.
 // Each bust is drawn from the game's own meshes bent into the portrait pose (pose sets of the body types) and the kit's
 // texture, framed as the game's busts (fitted on existing busts), unlit; the second image is the mask of the skin.
-const BUST_DIR = ['assets', 'menu', '200_icon', '10_icon_chr', 'uniform'];
+const BUST_DIR = ['Framework', 'GameFiles', 'menu', '200_icon', '10_icon_chr', 'uniform'];
 const BUST_SKIN = [228, 172, 138], BUST_MASK = [181, 247, 255];
 // body variant -> [pose set, pixels per metre, centre x, centre y above the top of the neck]
 let BUST_CAMS = {1: [0, 426, -0.008, 0.1045], 2: [0, 414, -0.004, 0.091], 3: [1, 382, 0.0, 0.1035], 4: [1, 384, -0.002, 0.104], 5: [2, 424, -0.006, 0.0675], 6: [1, 352, 0.006, 0.084], 7: [2, 342, 0.004, 0.06], 8: [1, 440, -0.006, 0.0775]};
@@ -106,7 +106,7 @@ async function writeBust(stems, blobs) {
 }
 
 async function readKitTop(file) {
-  const bytes = new Uint8Array(await (await fileAt([MOD, 'assets', 'chr', ...file.split('/')])).arrayBuffer()), g = G4TX.parse(bytes);
+  const bytes = new Uint8Array(await (await fileAt(texAt(file.split('/')))).arrayBuffer()), g = G4TX.parse(bytes);
   const cvs = im => { const c = document.createElement('canvas'); c.width = im.w; c.height = im.h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data.buffer || im.data), im.w, im.h), 0, 0); return c; };
   const parts = {};
   for (const e of g.ents) {

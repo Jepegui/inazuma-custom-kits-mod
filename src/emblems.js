@@ -1,6 +1,6 @@
 // ---- Emblems: a game emblem (reference folder) with new colours, or a picture of the user's, as a new emblem item
 const EMBLEM_DIR = ['data', 'dx11', 'menu', '200_icon', '01_icon_emblem'];
-const MOD_EMBLEM_DIR_OF = () => [MOD, 'assets', 'menu', '200_icon', '01_icon_emblem'];
+const MOD_EMBLEM_DIR_OF = () => [MOD, 'Framework', 'GameFiles', 'menu', '200_icon', '01_icon_emblem'];
 // The key is what a save remembers as bought (item id = crc32 of the key), so it never comes back: em98<mod id><number>
 // (no emblem of the game or of the mods starts so). The crests made before 2.1 keep em984001…
 const emblemKey = e => e.key || `em984${String(e.n).padStart(3, '0')}`;
@@ -10,9 +10,9 @@ const EMBLEM_BASE_ITEM = 'em900012';   // the game emblem whose item row the new
 const TAB_ICON_OF = () => legacyMod() ? 'icon_list_tab_customkits' : `icon_list_tab_ck${uidOf()}`;
 const TAB_TEX_OF = () => legacyMod() ? 'custom_kits_icon_list_tab' : `ck_${uidOf()}_icon_list_tab`;
 const TAB_ATLAS_OF = () => `#/menu/200_icon/custom_kits_own/${TAB_TEX_OF()}.g4tx`;
-const TAB_TOML_DIR = 'content/images/menu/200_icon/16_icon_list_tab';
-const EMBLEM_TOMLS = ['content/items/emblems.toml', 'content/emblem_tabs/custom_emblems.toml', 'content/emblem_colours/custom_emblems.toml',
-  `${TAB_TOML_DIR}/custom_emblems_tab.toml`, 'content/sprite_redirects/emblem_tab.toml'];
+const TAB_DIR = 'Interface/Images/custom_emblems_tab';   // the tab icon pictures and their image.toml
+const EMBLEM_TOMLS = ['Teams/Emblems/crests.toml', 'Interface/EmblemTabs/custom_emblems.toml', 'Teams/emblem_colours.toml',
+  `${TAB_DIR}/image.toml`, 'Interface/Sprites/emblem_tab.toml', 'Framework/GameFiles/menu/200_icon/01_icon_emblem/game_file.toml'];
 const EMBLEM_GROUPS = [['em01', 'Inazuma Eleven'], ['em02', 'Inazuma Eleven 2'], ['em03', 'Inazuma Eleven 3'], ['em04', 'Inazuma Eleven GO'],
   ['em05', 'GO Chrono Stone'], ['em06', 'GO Galaxy'], ['em07', 'Ares'], ['em08', 'Orion'], ['em11', 'Victory Road'], ['em9', 'Special']];   // English: T() at display
 const ESIZE = 512, EFIT = 452;   // the emblem pictures are 512 x 512; the game's crests fill about 88 % of them
@@ -21,17 +21,18 @@ const ESIZE = 512, EFIT = 452;   // the emblem pictures are 512 x 512; the game'
 function emblemFiles(out) {
   const ems = store.emblems; if (!ems.length) return;
   const TAB_ICON = TAB_ICON_OF(), TAB_ATLAS = TAB_ATLAS_OF(), TAB_TEX = TAB_TEX_OF();
-  let items = `schema = "VRFW.item/2"\n# Custom Kits: the emblems made with the app (generated; do not edit)\ndefault_lang = "en"\n`;
-  for (const e of ems) items += `\n[[item]]\nname = "${emblemItem(e)}"\nbase = "${EMBLEM_BASE_ITEM}"\ncategory = "emblem"\nicon_key = "${emblemKey(e)}"\nkey_id = true\n` + LANGS.map(l => `  [item.text.${l}]\n  name = ${tomlStr(e.name)}\n`).join('');
-  out['content/items/emblems.toml'] = items;
-  out['content/emblem_tabs/custom_emblems.toml'] = `schema = "VRFW.emblem_tab/1"\n# the emblem picker's tab of the emblems made with the app\n\n[[VRFW.EmblemTab]]\nname = "${legacyMod() ? 'custom' : `custom_${uidOf()}`}"\norder = 300\nicon = "${TAB_ICON}"\nicon_off = "${TAB_ICON}_off"\nemblems = [${ems.map(e => `"${emblemKey(e)}"`).join(', ')}]\n`;
-  const rows = ems.filter(e => e.measure).map(e => { const m = e.measure; return `  { emblem = "${emblemKey(e)}"${m.hue == null ? '' : `, hue = ${m.hue}`}, strength = ${m.strength.toFixed(3)}, share = ${m.share.toFixed(3)}, value = ${m.value.toFixed(3)} },`; });
-  if (rows.length) out['content/emblem_colours/custom_emblems.toml'] = `schema = "VRFW.emblem_colour/1"\n\n[VRFW]\nEmblemColour = [\n${rows.join('\n')}\n]\n`;
-  out[`${TAB_TOML_DIR}/custom_emblems_tab.toml`] = `schema = "VRFW.image/1"\n\n[[texture]]\natlas = "${TAB_ATLAS}"\nname = "${TAB_TEX}"\nsize = [292, 96]\n` +
-    [['', 0], ['_off', 148]].map(([sfx, x]) => `\n[[sprite]]\natlas = "${TAB_ATLAS}"\nname = "${TAB_ICON}${sfx}"\ntexture = "${TAB_TEX}"\nx = ${x}\ny = 0\npng = "custom_emblems_tab/${TAB_ICON}${sfx}.png"\n`).join('');
-  out['content/sprite_redirects/emblem_tab.toml'] = `schema = "VRFW.sprite_redirect/1"\n# the tab icon lives in the mod's own atlas\n` +
+  let items = `type = "VRFW.Item"\nschema = 2\n# Custom Kits: the emblems made with the app (generated; do not edit)\n`;
+  for (const e of ems) items += `\n[[add]]\nid = "${emblemItem(e)}"\nbase = "${EMBLEM_BASE_ITEM}"\ncategory = "emblem"\nicon_key = "${emblemKey(e)}"\nkey_id = true\n` + LANGS.map(l => `name.${l} = ${tomlStr(e.name)}\n`).join('');
+  out['Teams/Emblems/crests.toml'] = items;
+  out['Framework/GameFiles/menu/200_icon/01_icon_emblem/game_file.toml'] = `type = "VRFW.Game.File"\nschema = 1\n\n[[add]]\ngame_path = "menu/200_icon/01_icon_emblem"\n`;
+  out['Interface/EmblemTabs/custom_emblems.toml'] = `type = "VRFW.Menu.EmblemTab"\nschema = 1\n# the emblem picker's tab of the emblems made with the app\n\n[[add]]\nid = "${legacyMod() ? 'custom' : `custom_${uidOf()}`}"\norder = 300\nicon = "${TAB_ICON}"\nicon_off = "${TAB_ICON}_off"\nemblems = [${ems.map(e => `"${emblemKey(e)}"`).join(', ')}]\n`;
+  const rows = ems.filter(e => e.measure).map(e => { const m = e.measure; return `\n[[add]]\nemblem = "${emblemKey(e)}"\n${m.hue == null ? '' : `hue = ${m.hue}\n`}strength = ${m.strength.toFixed(3)}\nshare = ${m.share.toFixed(3)}\nvalue = ${m.value.toFixed(3)}\n`; });
+  if (rows.length) out['Teams/emblem_colours.toml'] = `type = "VRFW.Team.EmblemColour"\nschema = 1\n${rows.join('')}`;
+  out[`${TAB_DIR}/image.toml`] = `type = "VRFW.Image"\nschema = 1\n\n[[VRFW.ImageTexture]]\natlas = "${TAB_ATLAS}"\nid = "${TAB_TEX}"\nsize = [292, 96]\n` +
+    [['', 0], ['_off', 148]].map(([sfx, x]) => `\n[[VRFW.ImageRecipe]]\nid = "${TAB_ICON}${sfx}"\npng = "${TAB_ICON}${sfx}.png"\n\n[[VRFW.ImageSprite]]\natlas = "${TAB_ATLAS}"\nid = "${TAB_ICON}${sfx}"\ntexture = "${TAB_TEX}"\nx = ${x}\ny = 0\nrecipe = "${TAB_ICON}${sfx}"\nsize = [144, 96]\n`).join('');
+  out['Interface/Sprites/emblem_tab.toml'] = `type = "VRFW.Game.SpriteRedirect"\nschema = 1\n# the tab icon lives in the mod's own atlas\n` +
     ['#/menu/200_icon/16_icon_list_tab/icon_list_tab.g4tx', '#/menu/200_icon/16_icon_list_tab/<LG>/icon_list_tab.g4tx'].map((a, i) =>
-      `\n[[VRFW.SpriteRedirect]]\nname = "${TAB_TEX}${i ? '_lg' : ''}"\natlas = "${a}"\nown_atlas = "${TAB_ATLAS}"\nsprites = ["${TAB_ICON}", "${TAB_ICON}_off"]\n`).join('');
+      `\n[[add]]\nid = "${TAB_TEX}${i ? '_lg' : ''}"\natlas = "${a}"\nown_atlas = "${TAB_ATLAS}"\nsprites = ["${TAB_ICON}", "${TAB_ICON}_off"]\n`).join('');
 }
 // the tab icon (a crest with a star, slanted as the game's tab icons): white when focused, a dark see-through one when not
 function tabIcon(on) {
@@ -51,7 +52,7 @@ async function syncEmblemAssets() {
     for await (const [n] of d.entries()) names.push(n);
     for (const n of names) if (/^em98/.test(n) && !keep.has(n)) await d.removeEntry(n);
   } catch (e) { /* nothing there yet */ }
-  const iconDir = [MOD, ...TAB_TOML_DIR.split('/'), 'custom_emblems_tab'];
+  const iconDir = [MOD, ...TAB_DIR.split('/')];
   if (!store.emblems.length) { await removeAt(iconDir, true); return; }
   for (const on of [true, false]) await writeAt([...iconDir, `${TAB_ICON_OF()}${on ? '' : '_off'}.png`], await canvasPng(tabIcon(on)));
 }
@@ -265,7 +266,7 @@ async function generateEmblem() {
     await writeMod();
     renderMyKits(); status('');
     cur.finished = true;
-    doneSteps(name, [T('On the launcher’s Mods page, check that «{mod}» is switched on.', { mod: modName() }), T('Open the game through Steam and choose Fantasy.'),
+    doneSteps(name, [T('In the game’s Mods screen, check that «{mod}» is switched on.', { mod: modName() }), T('Open the game through Steam.'),
       T('Go to the General Store and buy the crest (it costs {price}).', { price: tokens(price) }), T('In your team, choose the crest: the ones you make sit together in a tab of their own in the crest picker (after the series tabs).')]);
   } catch (err) { console.error(err); status(T('Something went wrong while generating: ') + err.message, 'err'); }
   busy = false; $('#next').disabled = false; showStep();
