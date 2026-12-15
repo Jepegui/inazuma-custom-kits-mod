@@ -1,4 +1,4 @@
-Custom Kits 2.2 - equipamentos e emblemas para o Inazuma Fantasy
+Custom Kits 2.3 - equipamentos e emblemas para o Inazuma Fantasy
 ================================================================
 
 O que é
@@ -10,7 +10,7 @@ O que é
 
 Precisas de
   - Windows com o Microsoft Edge (já vem com o Windows) ou o Google Chrome.
-  - O Inazuma Fantasy 0.4.0 ou mais recente (com o VRFW 0.4.0 e o Victory
+  - O Inazuma Fantasy 0.4.6 ou mais recente (com o VRFW 0.4.6 e o Victory
     Road Deluxe).
   - A pasta "reference" com os ficheiros do jogo (data\dx11 e data\common),
     ao lado deste ficheiro. Dá-te todas as bases de equipamentos, os emblemas

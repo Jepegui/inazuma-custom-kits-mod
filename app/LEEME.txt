@@ -1,4 +1,4 @@
-Custom Kits 2.2 - equipaciones y escudos para Inazuma Fantasy
+Custom Kits 2.3 - equipaciones y escudos para Inazuma Fantasy
 =============================================================
 
 Qué es
@@ -10,7 +10,7 @@ Qué es
 
 Necesitas
   - Windows con Microsoft Edge (viene con Windows) o Google Chrome.
-  - Inazuma Fantasy 0.4.0 o posterior (con VRFW 0.4.0 y Victory Road Deluxe).
+  - Inazuma Fantasy 0.4.6 o posterior (con VRFW 0.4.6 y Victory Road Deluxe).
   - La carpeta "reference" con los archivos del juego (data\dx11 y
     data\common), junto a este archivo. Te da todas las bases de
     equipaciones, los escudos del juego, la vista 3D y las tarjetas de los

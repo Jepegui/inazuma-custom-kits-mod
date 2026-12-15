@@ -10,7 +10,7 @@ Custom Kits is a small app that runs in your browser, on your own PC. With it yo
 
 ## Download and use
 
-1. Go to [**Releases**](../../releases) and download `CustomKits-2.2.zip`. It holds the app and the **reference** folder (the game's files the app reads).
+1. Go to [**Releases**](../../releases) and download `CustomKits-2.3.zip`. It holds the app and the **reference** folder (the game's files the app reads).
 2. **Unzip it** in a folder of its own, for example `C:\Games\Custom Kits`: **not** inside the game's `mods` folder and **not** inside `Program Files`. You get `Custom Kits.bat`, `custom-kits.html`, `link-mods.ps1` and the `reference` folder (with a `data` folder inside it). The reference folder gives you every kit base, the game's crests, the 3D view and the player cards.
 3. Always open the app with **Custom Kits.bat**. It creates a `mods` folder next to the app and, while the app is open, links the mods you make into the game's `mods` folder.
 4. Choose the app's **mods** folder (the one next to `custom-kits.html`). Then, in the bar at the top, paste the game's **mods** folder (the one next to `nie.exe`, for example `C:\Program Files (x86)\Steam\steamapps\common\INAZUMA ELEVEN Victory Road\mods`) and click **Save**.
@@ -30,7 +30,7 @@ The app only reads the folders you choose and only writes inside its own mods (`
 ### Requirements
 
 - Windows with Microsoft Edge (it comes with Windows) or Google Chrome. The app uses the browser's File System Access API.
-- Inazuma Fantasy 0.4.0 or later (with VRFW 0.4.0 and Victory Road Deluxe).
+- Inazuma Fantasy 0.4.6 or later (with VRFW 0.4.6 and Victory Road Deluxe).
 - Do not use online play or cross-save with mods.
 
 ## For developers
@@ -74,7 +74,7 @@ python build.py
 O Custom Kits é uma app que corre no browser, no teu PC, e cria **equipamentos** e **emblemas** novos para o *Inazuma Eleven: Victory Road* com o mod **Inazuma Fantasy**. Ficam à venda na loja geral do jogo; os do jogo ficam como estão. A app está em inglês, português e espanhol.
 
 Para usar:
-1. Em [**Releases**](../../releases), descarrega o `CustomKits-2.2.zip`. Tem a app e a pasta **reference** (os ficheiros do jogo que a app lê).
+1. Em [**Releases**](../../releases), descarrega o `CustomKits-2.3.zip`. Tem a app e a pasta **reference** (os ficheiros do jogo que a app lê).
 2. **Descomprime-o** numa pasta própria, por exemplo `C:\Games\Custom Kits`: **não** dentro da pasta `mods` do jogo nem dentro de `Program Files`. A pasta reference dá-te todas as bases, os emblemas do jogo, o 3D e os cartões dos jogadores.
 3. Abre sempre a app pelo **Custom Kits.bat**: cria uma pasta `mods` ao lado da app e, enquanto a app está aberta, liga os teus mods à pasta `mods` do jogo.
 4. Escolhe a pasta **mods** da app (a que está ao lado do `custom-kits.html`). Depois, na barra de cima, cola a pasta **mods** do jogo (a que está ao lado do `nie.exe`) e carrega em **Guardar**.
@@ -90,7 +90,7 @@ Podes ter vários mods: em cima, em **Mod**, carrega em **+ Novo** para criar ou
 Custom Kits es una aplicación que funciona en el navegador, en tu PC, y crea **equipaciones** y **escudos** nuevos para *Inazuma Eleven: Victory Road* con el mod **Inazuma Fantasy**. Se venden en la tienda general del juego; los del juego no cambian. La aplicación está en inglés, portugués y español.
 
 Para usarla:
-1. En [**Releases**](../../releases), descarga `CustomKits-2.2.zip`. Tiene la aplicación y la carpeta **reference** (los archivos del juego que la aplicación lee).
+1. En [**Releases**](../../releases), descarga `CustomKits-2.3.zip`. Tiene la aplicación y la carpeta **reference** (los archivos del juego que la aplicación lee).
 2. **Descomprímelo** en una carpeta propia, por ejemplo `C:\Games\Custom Kits`: **no** dentro de la carpeta `mods` del juego ni dentro de `Program Files`. La carpeta reference te da todas las bases, los escudos del juego, la vista 3D y las tarjetas de los jugadores.
 3. Abre siempre la aplicación con **Custom Kits.bat**: crea una carpeta `mods` junto a la aplicación y, mientras la aplicación está abierta, enlaza tus mods con la carpeta `mods` del juego.
 4. Elige la carpeta **mods** de la aplicación (la que está junto a `custom-kits.html`). Después, en la barra de arriba, pega la carpeta **mods** del juego (la que está junto a `nie.exe`) y pulsa **Guardar**.

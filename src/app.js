@@ -26,18 +26,19 @@ const uidOf = () => store.uid;
 // the kits' shop icons: an atlas of the mod's own
 const iconSub = () => legacyMod() ? 'custom_kits_icons' : `ck_${uidOf()}_icons`;
 const ICON_DIR_OF = () => [MOD, 'Interface', 'Images', iconSub()];
-// a kit texture (its game path under chr\, e.g. _uniform/u051201/x.g4tx) in the mod: VRFW 0.4.0 does not read folders named _…
-const texAt = parts => [MOD, 'Framework', 'GameFiles', 'chr', ...parts.map(p => p.replace(/^_/, ''))];
+// a kit texture in the mod (VRFW 0.4.6): <Kit>/Home/player.g4tx, beside the <Kit>.toml of its folder
+const KITS_DIR = ['Content', 'Teams', 'Kits'];
+const texAt = parts => [MOD, ...KITS_DIR, ...parts];
 const STATE_TAG = '# CUSTOMKITS ';
-const SHOP_TOML = 'Items/Shop/Merges/custom_kits.toml';   // where VictoryRoadDeluxe and InazumaFantasy keep their shop merges
+const PINS_TOML = 'Framework/NumberPins/kit.toml';
+const SHOP_TOML = 'Content/Items/Shops/general_store.toml';   // where InazumaFantasy keeps its rows of that shop
 // The names the game knows a kit by. The item's name is what a save remembers as bought, so it never comes back: a kit
-// made after another was deleted gets a new one (kit_<mod id>_<number>; the kits made before 2.1 keep kit_0001…). The
-// texture slot (u<block><slot>01) can be reused: the game remembers nothing of it.
+// made after another was deleted gets a new one (kit_<mod id>_<number>; the kits made before 2.1 keep kit_0001…).
 const kitItem = k => k.item || `kit_${pad(k.n)}`;
 const kitIconKey = k => k.icon || `uni_ck${pad(k.n, 5)}`;
-const kitSlot = k => k.slot ?? k.n;
-const kitTag = k => k.item ? k.item.replace(/^kit_/, 'ck') : `customkits_${pad(k.n)}`;
-const MAX_SLOT = 499;
+// The kit's name in VRFW 0.4.6 and of its folder: kit_abcd_1 -> Abcd_1. VRFW puts the «kit_» back in the item's key, so the
+// saves find the kits bought before (as VictoryRoadDeluxe's own: kit_penguin became Penguin and is still kit_penguin)
+const kitId = k => k.item ? k.item[4].toUpperCase() + k.item.slice(5) : kitItem(k);
 const LANGS = ['ja', 'en', 'es', 'fr', 'de', 'it', 'pt', 'zh_hans', 'zh_hant'];
 const PART = { '_20': 'Top (shirt)', '_30': 'Bottom (shorts and socks)' };
 const ZONES = {
@@ -48,14 +49,14 @@ const ZONES = {
 let root = null;                    // handle of the mods folder
 // the series tabs of the game's kit picker: every Custom Kit is cloned from one kit of the chosen series, so they sit together
 const SERIES = [
-  [1, 'Inazuma Eleven', 'uni_u010101'], [2, 'Inazuma Eleven 2', 'uni_u020101'], [3, 'Inazuma Eleven 3', 'uni_u030101'],
-  [4, 'Inazuma Eleven GO', 'uni_u040101'], [5, 'GO Chrono Stone', 'uni_u050101'], [6, 'GO Galaxy', 'uni_u060101'],
-  [7, 'Ares', 'uni_u070101'], [8, 'Orion', 'uni_u080201'], [9, 'Victory Road', 'uni_u110101']];
+  [1, 'Inazuma Eleven', 'VR.Kit.Raimon'], [2, 'Inazuma Eleven 2', 'VR.Kit.Secret_Service'], [3, 'Inazuma Eleven 3', 'VR.Kit.Inazuma_National'],
+  [4, 'Inazuma Eleven GO', 'VR.Kit.Revolutionary_Raimon'], [5, 'GO Chrono Stone', 'VR.Kit.Protocol'], [6, 'GO Galaxy', 'VR.Kit.Fire_Dragon_Go_3'],
+  [7, 'Ares', 'VR.Kit.Backwater_Raimon'], [8, 'Orion', 'VR.Kit.Raging_Bulls'], [9, 'Victory Road', 'VR.Kit.South_Cirrus']];
 const DEFAULT_TAB = 8;   // the series with the fewest kits of the game
 const tabOf = () => SERIES.find(x => x[0] === (store.tab ?? DEFAULT_TAB));
 let store = { rev: 0, next: 0, kits: [], emblems: [], nextEm: 0 };   // what was made with this tool (kept inside the mod)
 let allMods = [];                   // every mod made with the app in the mods folder: { folder, store }
-const FILES_REV = 13;   // raise when modFiles() writes something new
+const FILES_REV = 16;   // raise when modFiles() writes something new
 let mode = 'kit';                   // what the side list offers: 'kit' or 'emblem'
 let cur = null;                     // the kit being edited
 let busy = false;
@@ -110,7 +111,7 @@ function connectRef(ask) {
   if (ask) return connectRef1(true);
   return refConnecting || (refConnecting = connectRef1(false).finally(() => { refConnecting = null; }));
 }
-let migrating = Promise.resolve();   // the kits' textures renamed at the start: the cards wait for it
+let migrating = Promise.resolve();   // the mods' files rewritten at the start: the cards wait for it
 // the folder window, opened in the click itself: nothing is awaited before it (a browser shows it only right after a click)
 function pickRef() {
   const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
@@ -167,14 +168,17 @@ async function connect(saved) {
   status('');
   $('#connect').hidden = true; $('#app').hidden = false;
   await setMode(mode); showStep();
-  migrating = (async () => { try { if (await migrateNames()) renderMyKits(); } catch (e) { console.error(e); status(T('Could not update the names of the kits’ textures: ') + e.message, 'err'); } })();
-  await migrating;
   // the mods' files as this version of the app writes them (the state in mod.toml, …): rewritten once
-  await forEachMod(async () => {
+  migrating = forEachMod(async () => {
     if ((store.kits.length || store.emblems.length) && store.filesRev !== FILES_REV) {
-      try { store.filesRev = FILES_REV; await writeMod(); } catch (e) { console.error(e); status(T('Could not create the mod: ') + e.message, 'err'); }
+      try {
+        const re = await rekeyEmblems();
+        store.filesRev = FILES_REV; await writeMod();
+        if (re) { renderMyKits(); alert(T('{n} crest(s) of «{mod}» got a new name, so the save screen can show them: buy them again in the General Store and put them back on your teams.', { n: re, mod: modName() })); }   // an alert: the status line is cleared right after
+      } catch (e) { console.error(e); status(T('Could not create the mod: ') + e.message, 'err'); }
     }
   });
+  await migrating;
   await connectRef(false);
   if (!refRoot) await renderBases();
   $('#linkbar').hidden = false;
@@ -256,34 +260,64 @@ async function renameMod() {
   catch (e) { status(T('Could not rename: ') + e.message, 'err'); }
   busy = false;
 }
-// texture slots in use by every mod of the app: two mods must not share a texture name
-function freeSlot() {
-  const used = new Set(allMods.flatMap(m => m.store.kits.map(kitSlot)));
-  for (let s = 1; s <= MAX_SLOT; s++) if (!used.has(s)) return s;
+// What VRFW 0.4.6 calls each texture of a base inside the kit's folder: Home/player, Away/keeper, Home/gloves …
+// shortcut: the armbands only the cuts wear (Muay Tigers, Revolutionary Raimon) have no name there and keep the game's; upgrade if VRFW names them
+function pieceNames(base) {
+  const out = base.textures.map(() => []), add = (ti, n) => { if (ti != null && !out[ti].includes(n)) out[ti].push(n); };
+  for (const m of base.models) {
+    const side = m.type ? 'Away/' : 'Home/', ex = m.extra || {}, F = m.cells.uniformFielderModelIdCrc, K = m.cells.uniformKeeperModelIdCrc, sl = ex.sleeve || {};
+    const pair = (f, k, n) => { add(f, side + n); if (k !== f) add(k, side + 'keeper_' + n); };
+    add(F[1], side + 'player'); add(K[1], side + 'keeper');
+    add(ex.glove && ex.glove[1], side + 'gloves');
+    pair(ex.shoesF && ex.shoesF[1], ex.shoesK && ex.shoesK[1], 'shoes'); pair(sl[F[0]], sl[K[0]], 'sleeves');
+  }
+  return out;
+}
+// the textures that go with one another: a kit that brings one brings both (shoes.g4tx alone would also dress the keeper)
+const pieceGroup = names => (names[0] || '').replace('keeper_', '');
+// The name the game gives the texture of a kit, and from it the names of its card busts (u<mesh>_<texture>_00, <texture> with
+// the body variant as its last two digits): VRFW 0.4.6 makes it k<4 letters><01 players / 51 keepers>_<10 home / 20 away>,
+// the letters from the crc32 of <mod>.<kit>.<row of the base's clothes> (checked against the 26 of VictoryRoadDeluxe's kits)
+function servedName(k, base, ti, keeper) {
+  for (const m of base.models) for (const col of keeper ? ['uniformKeeperModelIdCrc', 'uniformFielderModelIdCrc'] : ['uniformFielderModelIdCrc', 'uniformKeeperModelIdCrc']) {
+    const c = m.cells[col]; if (!c || c[1] !== ti) continue;
+    let n = G4TX.crc(`${MOD}.${kitId(k).toLowerCase()}.${c[0].slice(0, 7)}`), h = '';
+    for (let i = 0; i < 4; i++) { h += (n % 36).toString(36); n = Math.floor(n / 36); }
+    return `k${h}${col.includes('Keeper') ? '51' : '01'}_${m.type ? '20' : '10'}`;
+  }
   return null;
 }
-// The game names a kit's card busts from its texture: u<4 digits><2 digits>_<2 digits>, the last two digits of the
-// number taken over by the body variant of each mesh (u110701_10 on the meshes u003301 / u003355 -> busts u110701_10_00,
-// u110755_10_00). So the kit's own textures are u<block><kit>01_<texture>: 2 digits of block (94, 93, 96, 97, 98: no
-// texture of the game or of the mods starts so), 2 of kit, 01; gloves, boots and armbands keep ck<kit>_<texture>.
-const TEX_BLOCKS = ['94', '93', '96', '97', '98'];
-const texName = (n, ti, t) => t && t.kind ? `ck${pad(n)}_${ti}` : `u${TEX_BLOCKS[Math.floor(n / 100)] || '99'}${String(n % 100).padStart(2, '0')}01_${String(ti).padStart(2, '0')}`;
-// kits made before: their kit textures renamed to the game's form (the busts are made again)
-async function migrateNames() {
-  let moved = 0;
-  for (const k of store.kits) {
-    const base = findBase(k); if (!base) continue;
-    for (let ti = 0; ti < k.files.length; ti++) {
-      const f = k.files[ti], t = base.textures[ti]; if (!f || (t && t.kind)) continue;
-      const parts = f.split('/'), want = texName(kitSlot(k), ti, t) + '.g4tx';
-      if (parts[parts.length - 1] === want) continue;
-      const bytes = new Uint8Array(await (await fileAt(texAt(parts))).arrayBuffer());
-      await writeAt(texAt([...parts.slice(0, -1), want]), bytes);
-      k.files[ti] = [...parts.slice(0, -1), want].join('/'); delete k.busts; moved++;
-    }
+// the layouts of before VRFW 0.4.6, brought to its own: the textures go to each kit's folder
+async function adoptOldFiles() {
+  const tops = []; for await (const [n] of (await dirAt([MOD], true)).entries()) tops.push(n);
+  if (tops.includes('content')) {   // on Windows it is the same name as the new Content\; its kits.toml may hold the only state
+    await writeAt([MOD, 'mod.toml'], new TextEncoder().encode(modFiles()['mod.toml']));
+    await removeAt([MOD, 'content'], true);
   }
-  if (moved) { store.rev++; await writeMod(); }
-  return moved;
+  for (const d of ['addons', 'text']) if (tops.includes(d)) await removeAt([MOD, d], true);
+  // VRFW 0.4.0 (layout v2) reads no assets\, content\, addons\ or text\ in a mod: their files move to Framework\GameFiles\ and Interface\Images\
+  await moveTree([MOD, 'assets', 'images', 'menu', '200_icon', '02_icon_item'], [MOD, 'Interface', 'Images']);
+  await moveTree([MOD, 'assets'], [MOD, 'Framework', 'GameFiles']);
+  await moveTree([MOD, 'Images'], [MOD, 'Interface', 'Images']);   // the first 0.4.0 test builds
+  await moveTree([MOD, 'GameFiles'], [MOD, 'Framework', 'GameFiles']);
+  await moveTree([MOD, 'Framework', 'GameFiles', 'chr', '_uniform'], [MOD, 'Framework', 'GameFiles', 'chr', 'uniform']);
+  for (const k of store.kits) {
+    const base = findBase(k); if (!base || !k.files.some(isOldFile)) continue;
+    const names = pieceNames(base), files = [];
+    for (const [ti, f] of k.files.entries()) {
+      if (!f || !isOldFile(f)) { files.push(f); continue; }
+      const bytes = await (await fileAt([MOD, 'Framework', 'GameFiles', 'chr', 'uniform', ...f.split('/').slice(1)])).arrayBuffer();
+      files.push(await writeTex(k, names[ti], bytes));
+    }
+    k.files = files; delete k.busts;
+  }
+}
+const isOldFile = f => !!f && f.startsWith('_uniform/');
+// writes a texture of a kit under its names; returns the path kept in the state (null: VRFW has no name for it)
+async function writeTex(k, names, bytes) {
+  const at = names.map(n => `${kitId(k)}/${n}.g4tx`);
+  for (const p of at) await writeAt(texAt(p.split('/')), bytes);
+  return at[0] || null;
 }
 // the state of a mod: the line kept in its mod.toml (before 2.1: in content/items/kits.toml, which went away with the last kit)
 async function readState(folder) {
@@ -458,7 +492,7 @@ function modFiles() {
   out['mod.toml'] = `id = "${MOD}"
 name = ${tomlStr(modName())}
 version = "1.0.${store.rev}"
-vrfw = "0.4.0"
+vrfw = "0.4.6"
 author = "local"
 description = "Kits and crests made with the Custom Kits app, sold in the General Store. The game's own stay as they are."
 priority = 0
@@ -471,74 +505,43 @@ default_enabled = false
 ${STATE_TAG}${JSON.stringify(store)}
 
 [dependencies]
-VRFW = ">=0.4.0"
+VRFW = ">=0.4.6"
 
 [dependencies.VictoryRoadDeluxe]
 optional = true
 `;
-  out['changelog.toml'] = `type = "VRFW.Changelog"\nschema = 1\n\n[edit]\nicon = "general"\nnotes.en = [\n    "Kits made: ${kits.length}",\n    "Crests made: ${store.emblems.length}",\n]\n`;
   if (!kits.length && !store.emblems.length) return out;
-  let looks = `# Custom Kits: clothes and kit rows (generated by the kit maker; do not edit)\n\ntype = "VRFW.Look"\nschema = 2\n`, kitRows = '';
+  // VRFW 0.4.6: each kit is a folder with its textures and this file; the rest of it is the kit it is based on
+  const price = x => Math.max(0, Math.min(9999, x.price ?? 1)), sold = {}, sell = (x, ref) => (sold[price(x)] = sold[price(x)] || []).push(ref);
+  let images = `type = "VRFW.Image"\nschema = 1\n`, pins = '';
   for (const k of kits) {
     const base = findBase(k); if (!base) continue;
-    const done = new Set(), name = (m, ti) => `${kitTag(k)}_${ti}_${m}`, own = ti => ti != null && k.files[ti];
-    const idOf = f => /^0x/.test(f) ? f : `"${f}"`;
-    for (const m of base.models) {
-      const sl = (m.extra && m.extra.sleeve) || {};
-      for (const [from, ti] of Object.values(m.cells)) {
-        if (done.has(from + '|' + ti)) continue; done.add(from + '|' + ti);
-        const arm = own(sl[from]) ? `, sleeve_texture = "${k.files[sl[from]]}"` : '';
-        looks += `\n[[VRFW.LookClothes]]\nid = "${name(from, ti)}"\nfrom = "${from}"\ncells = { upper_texture = "${k.files[ti]}"${arm} }\n`;
-      }
-      // gloves and boots: a model of their own only when they were changed (the first row holds the texture, as the game's)
-      for (const [kind, key] of [['gloves', 'glove'], ['shoes', 'shoesF'], ['shoes', 'shoesK']]) {
-        const e = m.extra && m.extra[key]; if (!e || !own(e[1]) || done.has(kind + '|' + e.join('|'))) continue;
-        done.add(kind + '|' + e.join('|'));
-        const t = base.textures[e[1]], rows = ['{ texture = "' + k.files[e[1]] + '" }', ...Array(Math.max(0, (t.rows || 1) - 1)).fill('{}')];
-        looks += `\n[[VRFW.Look${kind === 'gloves' ? 'Gloves' : 'Shoes'}]]\nid = "${name(e[0].replace(/^0x/, 'id'), e[1])}"\nfrom = ${idOf(e[0])}\nrows = [${rows.join(', ')}]\n`;
-      }
-    }
-    for (const m of base.models) for (const [r, col] of [['F', 'uniformFielderModelIdCrc'], ['K', 'uniformKeeperModelIdCrc']]) {
-      const v = k.num && k.num[m.type + r], c = m.cells[col];
-      if (v && c) looks += `\n[[VRFW.LookNumber]]\nclothes = "${name(c[0], c[1])}"\nfill = "${v[0]}"\noutline = "${v[1]}"\n`;
-    }
-    kitRows += `\n[[add]]\nid = "${kitItem(k)}"\ngame_id = "${MOD}.${kitItem(k)}"\nfrom = 0x${k.base.toString(16).toUpperCase().padStart(8, '0')}\n`;
-    // before [[add.model]]: a table after an array of tables would belong to the last model
-    kitRows += `[add.item]\nid = "${kitItem(k)}"\nbase = "${tabOf() ? tabOf()[2] : base.item}"\ncategory = "kit"\nmodel = { uniform = "${MOD}.${kitItem(k)}" }\nicon_key = "${kitIconKey(k)}"\n` + LANGS.map(l => `name.${l} = ${tomlStr(k.name)}\n`).join('');
-    for (const m of base.models) {
-      kitRows += `[[add.model]]\ntype = ${m.type}\n[add.model.cells]\n`;
-      for (const [col, [from, ti]] of Object.entries(m.cells)) kitRows += `${col} = "${name(from, ti)}"\n`;
-      const ex = m.extra || {}, part = e => `"${name(e[0].replace(/^0x/, 'id'), e[1])}"`;
-      if (ex.glove && own(ex.glove[1])) kitRows += `gloveModelIdCrc = ${part(ex.glove)}\n`;
-      if (ex.shoesF && own(ex.shoesF[1])) kitRows += `shoesFielderModelIdCrc = ${part(ex.shoesF)}\n`;
-      if (ex.shoesK && own(ex.shoesK[1])) kitRows += `shoesKeeperModelIdCrc = ${part(ex.shoesK)}\n`;
-    }
-  }
-  // layout v2 (VRFW 0.4.0): the kits with their item (the framework's own example: [[add]] … [add.item]), the clothes,
-  // the icons (an image of the mod's own atlas, served for the game's kit icon atlas) and the General Store rows
-  const meshes = new Set(), price = x => Math.max(0, Math.min(9999, x.price ?? 1)), sold = [];
-  let images = `type = "VRFW.Image"\nschema = 1\n`;
-  for (const k of kits) {
-    const base = findBase(k); if (!base) continue;
-    k.files.filter(Boolean).forEach(f => meshes.add(f.split('/')[1]));
+    const id = kitId(k), num = [['home', 0], ['away', 1]].map(([side, t]) => {
+      const who = [['player', 'F'], ['keeper', 'K']].filter(([, r]) => k.num && k.num[t + r]).map(([w, r]) => `${w} = ["${k.num[t + r].join('", "')}"]`);
+      return who.length ? `${side} = { ${who.join(', ')} }` : null;
+    }).filter(Boolean);
+    out[[...KITS_DIR, id, `${id}.toml`].join('/')] = `type = "VRFW.Kit"\n# Custom Kits: a kit made with the app (generated; do not edit)\n\n[[add]]\nid = "${id}"\nbased_on = 0x${k.base.toString(16).toUpperCase().padStart(8, '0')}\n` +
+      (num.length ? `number = { ${num.join(', ')} }\n` : '') + `\n[add.item]\nid = "${id}"\nbase = "${tabOf()[2]}"\nicon_key = "${kitIconKey(k)}"\n` + LANGS.map(l => `name.${l} = ${tomlStr(k.name)}\n`).join('');
+    // the number the kit had before 0.4.6, which is its item's
+    pins += `"${MOD}.${id.toLowerCase()}" = ${G4TX.crc(`${MOD}.${kitItem(k)}`)}\n`;
     images += `\n[[VRFW.ImageRecipe]]\nid = "${kitIconKey(k)}"\npng = "${kitIconKey(k)}.png"\n\n[[VRFW.ImageTexture]]\natlas = "#/menu/200_icon/02_icon_item/${iconSub()}.g4tx"\nid = "${kitIconKey(k)}"\nrecipe = "${kitIconKey(k)}"\nsize = [256, 256]\n`;
-    sold.push(`  { item = "${MOD}.${kitItem(k)}", price = ${price(k)}, stock = 1 },`);
+    sell(k, k.item ? `${MOD}.Kit.${id}` : `${MOD}.${id}`);
   }
   const gameFile = path => `type = "VRFW.Game.File"\nschema = 1\n\n[[add]]\ngame_path = "${path}"\n`;
   if (kits.length) {
-    out['Teams/Kits/looks.toml'] = looks;
-    out['Teams/Kits/kits.toml'] = `type = "VRFW.Kit"\nschema = 1\n# Custom Kits: the kits made with the app and their items (generated; do not edit)\n` + kitRows;
+    out[PINS_TOML] = `type = "VRFW.Framework.NumberPins"\nspace = "kit"\n\n[numbers]\n${pins}`;
     out[`Interface/Images/${iconSub()}/image.toml`] = images;
     out['Interface/Sprites/kit_icons.toml'] = `type = "VRFW.Game.SpriteRedirect"\nschema = 1\n\n[[add]]\nid = "${legacyMod() ? 'kit_icons' : `kit_icons_${uidOf()}`}"\natlas = "#/menu/200_icon/02_icon_item/icon_item07.g4tx"\nown_atlas = "#/menu/200_icon/02_icon_item/${iconSub()}.g4tx"\nsprites = [${kits.map(k => `"${kitIconKey(k)}"`).join(', ')}]\n`;
-    for (const m of meshes) out[`Framework/GameFiles/chr/uniform/${m}/game_file.toml`] = gameFile(`chr/_uniform/${m}`);
     if (kits.some(k => (k.busts || []).length)) out[`${BUST_DIR.join('/')}/game_file.toml`] = gameFile(BUST_DIR.slice(2).join('/'));
   }
   emblemFiles(out);
-  for (const e of store.emblems) sold.push(`  { item = "${MOD}.${emblemItem(e)}", price = ${price(e)}, stock = 1 },`);
-  if (sold.length) out[SHOP_TOML] = `type = "VRFW.Shop.Merge"\nif_mod = "VictoryRoadDeluxe"\nread_order = "4VictoryRoadDeluxe"\nschema = 1\n# Custom Kits: the kits and crests made with the app, sold in VictoryRoadDeluxe's General Store\n\n[[add]]\nid = "custom_kits"\nmerge = "VictoryRoadDeluxe.shops"\nextra_items = [\n${sold.join('\n')}\n]\n`;
+  for (const e of store.emblems) sell(e, `${MOD}.${emblemItem(e)}`);
+  if (Object.keys(sold).length) out[SHOP_TOML] = `type = "VRFW.Shop"\nif_mod = "VictoryRoadDeluxe"\n# Custom Kits: the kits and crests made with the app, sold in VictoryRoadDeluxe's General Store\n\n[[edit]]\nid = "VictoryRoadDeluxe.Shop.General_Store"\n` +
+    Object.entries(sold).map(([p, items]) => `\n[[edit.sell]]\nprice = { "VR.Currency.Passion_Points" = ${p} }\nstock = 1\nitems = [\n${items.map(x => `  "${x}",\n`).join('')}]\n`).join('');
   return out;
 }
 async function writeMod() {
+  await adoptOldFiles();   // copies only: the old files go once the mod is written
   const files = modFiles(), enc = new TextEncoder();
   // every file is checked before anything is written: one wrong line and VRFW refuses the whole file
   for (const [p, text] of Object.entries(files)) if (p.endsWith('.toml') && typeof text === 'string') {
@@ -548,23 +551,14 @@ async function writeMod() {
     }
   }
   // leftovers of the first tests (X variants) and files of kits that are gone
+  await removeAt([MOD, 'changelog.toml']);   // written up to FILES_REV 15: VRFW holds 5 pages of news for all the mods together
   await removeAt(['MeusKits'], true);   // the test mod this tool replaces
-  const optional = ['Teams/Kits/looks.toml', 'Teams/Kits/kits.toml', 'Teams/Kits/shop.toml', SHOP_TOML, 'Interface/Sprites/kit_icons.toml', ...EMBLEM_TOMLS];
-  // VRFW 0.4.0 (layout v2) reads no assets\, content\, addons\ or text\ in a mod: their files move to Framework\GameFiles\ and Interface\Images\ (other top folders than Characters, Framework, Interface, Items, Match, Modes, Teams, Techniques are not read)
-  await moveTree([MOD, 'assets', 'images', 'menu', '200_icon', '02_icon_item'], [MOD, 'Interface', 'Images']);
-  await moveTree([MOD, 'assets'], [MOD, 'Framework', 'GameFiles']);
-  await moveTree([MOD, 'Images'], [MOD, 'Interface', 'Images']);   // the first 0.4.0 test builds
-  await moveTree([MOD, 'GameFiles'], [MOD, 'Framework', 'GameFiles']);
-  await moveTree([MOD, 'Framework', 'GameFiles', 'chr', '_uniform'], [MOD, 'Framework', 'GameFiles', 'chr', 'uniform']);
-  for (const d of ['content', 'addons', 'text']) await removeAt([MOD, d], true);
+  const optional = [PINS_TOML, SHOP_TOML, 'Interface/Sprites/kit_icons.toml', ...EMBLEM_TOMLS];
   for (const p of optional) if (!(p in files)) await removeAt([MOD, ...p.split('/')]);
-  try {
-    const uni = await dirAt([MOD, 'Framework', 'GameFiles', 'chr', 'uniform']);
-    const keep = new Set(store.kits.flatMap(k => k.files.filter(Boolean).map(f => f.split('/').slice(1).join('/'))));
-    for await (const [mesh, dh] of uni.entries()) if (dh.kind === 'directory') {
-      const names = []; for await (const [n, fh] of dh.entries()) if (fh.kind === 'file') names.push(n);
-      for (const n of names) if (/^(ck\d|u9[34678]\d{4}_)/.test(n) && !keep.has(mesh + '/' + n)) await dh.removeEntry(n);
-    }
+  try {   // the folders of kits that are gone
+    const dir = await dirAt([MOD, ...KITS_DIR]), keep = new Set(store.kits.map(kitId)), names = [];
+    for await (const [n] of dir.entries()) names.push(n);
+    for (const n of names) if (!keep.has(n)) await dir.removeEntry(n, { recursive: true });
   } catch (e) { /* nothing there yet */ }
   try {
     const bd = await dirAt([MOD, ...BUST_DIR]), keep = new Set(store.kits.flatMap(k => (k.busts || []).map(b => b + '_l.g4tx'))), names = [];
@@ -578,6 +572,9 @@ async function writeMod() {
   } catch (e) { /* nothing there yet */ }
   await syncEmblemAssets();   // the emblem textures of emblems that are gone, the tab icons
   for (const [p, text] of Object.entries(files)) await writeAt([MOD, ...p.split('/')], typeof text === 'string' ? enc.encode(text) : text);
+  // what VRFW 0.4.6 no longer reads: the old kit files and the textures now in the kits' folders
+  await removeAt([MOD, 'Teams', 'Kits'], true); await removeAt([MOD, 'Items', 'Shop'], true);
+  if (!store.kits.some(k => k.files.some(isOldFile))) await removeAt([MOD, 'Framework', 'GameFiles', 'chr'], true);
 }
 
 // ---------- lists
@@ -645,9 +642,12 @@ function renderMyKits() {
   if (store.emblems.length) box.append(el('div', { class: 'mine-h', text: T('Crests') }));
   for (const e of store.emblems) {
     const cv = el('canvas', { width: 64, height: 64, class: 'mthumb' });
-    box.append(el('div', { class: 'row mine' }, cv,
+    box.append(el('div', { class: 'row mine kit' }, cv,
       el('span', { class: 'grow' }, el('b', { text: e.name }), el('small', { text: ` · ${tokens(e.price)}` })),
-      el('button', { class: 'danger', text: T('Delete'), onclick: () => deleteEmblem(e) })));
+      el('span', { class: 'acts' }, el('button', { text: T('Edit'), title: T('Change this crest (the game keeps it: whoever bought it gets the new version)'), onclick: () => openEmblem(e, false) }),
+      el('button', { text: T('Copy'), title: T('A new crest that starts from this one'), onclick: () => openEmblem(e, true) }),
+      el('button', { text: T('Export'), title: T('Save it as a PNG, to recolour it in another app'), onclick: () => exportEmblem(e) }),
+      el('button', { class: 'danger', text: T('Delete'), onclick: () => deleteEmblem(e) }))));
     myEmblemThumb(e, cv);
   }
 }
@@ -1076,18 +1076,16 @@ async function generate() {
   try {
     // editing a kit: its number, item, icon and texture slot stay (the saves know it by its item); a copy is a new kit
     const old = cur.from && !cur.copy && store.kits.includes(cur.from) ? cur.from : null;
-    const n = old ? old.n : Math.max(store.next || 0, store.kits.reduce((m, k) => Math.max(m, k.n), 0)) + 1, files = [], slot = old ? kitSlot(old) : freeSlot();
-    if (slot == null) throw new Error(T('there are already {n} kits in your Custom Kits mods, the most the game’s texture names allow. Delete one first.', { n: MAX_SLOT }));
-    const ids = old ? { item: old.item, icon: kitIconKey(old), slot } : { item: `kit_${uidOf()}_${n}`, icon: `uni_ck${uidOf()}${pad(n, 4)}`, slot };
+    const n = old ? old.n : Math.max(store.next || 0, store.kits.reduce((m, k) => Math.max(m, k.n), 0)) + 1, files = [];
+    const ids = old ? { item: old.item, icon: kitIconKey(old) } : { item: `kit_${uidOf()}_${n}`, icon: `uni_ck${uidOf()}${pad(n, 4)}` }, names = pieceNames(cur.base);
+    const changed = new Set(names.filter((_, ti) => (cur.tex[ti].images || []).some(edited) || kitFileOf(ti)).map(pieceGroup));
     for (let ti = 0; ti < cur.base.textures.length; ti++) {
       const t = cur.base.textures[ti];
-      if (t.kind && !(cur.tex[ti].images || []).some(edited) && !kitFileOf(ti)) { files.push(null); continue; }
+      if (t.kind && !changed.has(pieceGroup(names[ti]))) { files.push(null); continue; }
       status(T('Generating {n} of {t}: {what}…', { n: ti + 1, t: cur.base.textures.length, what: roleLabel(t.role) })); await sleep(30);
       const bytes = new Uint8Array(await (await srcFile(ti)).arrayBuffer()), g = G4TX.parse(bytes);
       for (const im of cur.tex[ti].images || []) if (edited(im)) { G4TX.replaceEntry(bytes, g.ents.find(x => x.name === im.entry), finalPixels(im)); await sleep(); }
-      const dir = t.path.split('/').slice(0, -1), fname = texName(slot, ti, t) + '.g4tx';
-      await writeAt(texAt([...dir, fname]), bytes);
-      files.push([...dir, fname].join('/'));
+      files.push(await writeTex(ids, names[ti], bytes));
     }
     status(T('Saving the icon and the mod’s files…')); await sleep(30);
     if (!cur.icon) await refreshIcon3d();
@@ -1111,7 +1109,7 @@ async function generate() {
 }
 const ICON_REV = 5;   // the kits whose icons were made by an older version get new ones
 const iconOld = k => !k.customIcon && k.icon3d !== ICON_REV;
-const BUST_REV = 6;   // the cards made by an older version are made again (2: the extra parts, the cuts with the bottom listed first; 4: the special bodies; 5: the raised-collar files; 6: the cuts)
+const BUST_REV = 7;   // the cards made by an older version are made again (7: the names of VRFW 0.4.6; 2: the extra parts, the cuts with the bottom listed first; 4: the special bodies; 5: the raised-collar files; 6: the cuts)
 const bustOld = k => !k.busts || k.bustRev !== BUST_REV;
 const kitPending = k => (bustOld(k) || iconOld(k)) && !!findBase(k);
 async function bustsForAll() {

@@ -189,10 +189,10 @@ function replaceEntry(d, e, rgba) {
   }
   if (o > e.off + e.size) throw new Error('unexpected size in ' + e.name);
 }
+const crc = s => { let c = ~0; for (let i = 0; i < s.length; i++) { c ^= s.charCodeAt(i); for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; };
 // builds a simple G4TX (one DDS per entry, ntex == ntotal) from a template (head bytes, entry fields, DDS header) and BC7 blobs
 function build(tpl, names, blobs) {
   const hex = h => Uint8Array.from(h.match(/../g).map(x => parseInt(x, 16)));
-  const crc = s => { let c = ~0; for (let i = 0; i < s.length; i++) { c ^= s.charCodeAt(i); for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; };
   const head = hex(tpl.head), hdr = head.length, n = names.length, ddsHead = hex(tpl.dds);
   const datas = blobs.map(b => { const d = new Uint8Array(ddsHead.length + b.length); d.set(ddsHead); d.set(b, ddsHead.length); return d; });
   const hashes = names.map(crc), idx = [...Array(n).keys()].sort((a, b) => hashes[a] - hashes[b]);
@@ -218,6 +218,6 @@ function build(tpl, names, blobs) {
   datas.forEach((d, i) => out.set(d, dataStart + offs[i]));
   return out;
 }
-return { parse, dds, decodeEntry, replaceEntry, mipOffset, mipSize, build };
+return { parse, dds, decodeEntry, replaceEntry, mipOffset, mipSize, build, crc };
 })();
 if (typeof module !== 'undefined') module.exports = { BC7, G4TX };

@@ -1,4 +1,4 @@
-Custom Kits 2.2 - kits and crests for Inazuma Fantasy
+Custom Kits 2.3 - kits and crests for Inazuma Fantasy
 =====================================================
 
 What it is
@@ -9,7 +9,7 @@ What it is
 
 You need
   - Windows with Microsoft Edge (it comes with Windows) or Google Chrome.
-  - Inazuma Fantasy 0.4.0 or later (with VRFW 0.4.0 and Victory Road Deluxe).
+  - Inazuma Fantasy 0.4.6 or later (with VRFW 0.4.6 and Victory Road Deluxe).
   - The "reference" folder with the game's files (data\dx11 and data\common),
     next to this file. It gives you every kit base, the game's crests, the
     3D view and the player cards. Without it you can only make crests from

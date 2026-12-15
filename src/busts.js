@@ -137,7 +137,9 @@ async function makeBusts(k, base, progress) {
       const mb = mesh.split('/').pop().replace(/\.g4md$/, ''), alt = (seen[mb] = seen[mb] || []);
       if (!alt.includes(skin)) alt.push(skin);
       const a = alt.indexOf(skin); if (a > 1) continue;
-      const tex = file.split('/').pop().replace(/\.g4tx$/, ''), name = `${tex.slice(0, 5)}${mb.slice(-2)}${tex.slice(7)}_${a}`;
+      const v = +mb.slice(-2), tex = servedName(k, base, ti, v > 50);
+      // the body variant, counted from 51 for a goalkeeper's texture also on the meshes that start at 01 (u000201 …)
+      const body = String(v <= 50 && tex.slice(5, 7) === '51' ? v + 50 : v).padStart(2, '0'), name = `${tex.slice(0, 5)}${body}${tex.slice(7)}_${a}`;
       // a cut of the kit (sleeves rolled up, bare shoulders, navel …: a mesh outside the kit's own folder) has only the
       // <mesh>_<texture>_00 card; a body of the kit has <name>0 / <name>1 and, for its first neck, <mesh>_<texture>_00 too
       const cut = home && !mesh.startsWith(home + '/'), byMesh = `${mb}_${tex}_00`;

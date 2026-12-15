@@ -1,11 +1,15 @@
 // ---- Emblems: a game emblem (reference folder) with new colours, or a picture of the user's, as a new emblem item
 const EMBLEM_DIR = ['data', 'dx11', 'menu', '200_icon', '01_icon_emblem'];
 const MOD_EMBLEM_DIR_OF = () => [MOD, 'Framework', 'GameFiles', 'menu', '200_icon', '01_icon_emblem'];
-// The key is what a save remembers as bought (item id = crc32 of the key), so it never comes back: em98<mod id><number>
-// (no emblem of the game or of the mods starts so). The crests made before 2.1 keep em984001…
+// The key is what a save remembers as bought (item id = crc32 of the key), so it never changes. VRFW's save-slot screen only
+// shows a crest whose key is em + 6 digits, as the game's and InazumaFantasy's (em551053, em986001), so new keys are em92xxxx-em96xxxx:
+// a block of 100 per mod id (no emblem of the game or of the mods uses that range). The crests made before 2.2.1 (em984001…,
+// em98<mod id><number>) get one by rekeyEmblems: the user chose that they are bought again rather than left off that screen.
+// shortcut: 500 blocks, so two mods of different people can share one (1 in 500); upgrade if VRFW accepts longer keys there
+const newEmblemKey = n => `em${920000 + ((parseInt(uidOf(), 36) + Math.floor(n / 100)) % 500) * 100 + n % 100}`;   // crest 100 opens the next block
 const emblemKey = e => e.key || `em984${String(e.n).padStart(3, '0')}`;
 const emblemItem = e => e.item || `emblem_${pad(e.n, 3)}`;
-const EMBLEM_BASE_ITEM = 'em900012';   // the game emblem whose item row the new ones copy (as the community crests do)
+const EMBLEM_BASE_ITEM = 'VR.Crest.Nova';   // the game emblem whose item row the new ones copy (as the community crests do)
 // the crest picker's tab of each mod: names of its own
 const TAB_ICON_OF = () => legacyMod() ? 'icon_list_tab_customkits' : `icon_list_tab_ck${uidOf()}`;
 const TAB_TEX_OF = () => legacyMod() ? 'custom_kits_icon_list_tab' : `ck_${uidOf()}_icon_list_tab`;
@@ -21,11 +25,11 @@ const ESIZE = 512, EFIT = 452;   // the emblem pictures are 512 x 512; the game'
 function emblemFiles(out) {
   const ems = store.emblems; if (!ems.length) return;
   const TAB_ICON = TAB_ICON_OF(), TAB_ATLAS = TAB_ATLAS_OF(), TAB_TEX = TAB_TEX_OF();
-  let items = `type = "VRFW.Item"\nschema = 2\n# Custom Kits: the emblems made with the app (generated; do not edit)\n`;
-  for (const e of ems) items += `\n[[add]]\nid = "${emblemItem(e)}"\nbase = "${EMBLEM_BASE_ITEM}"\ncategory = "emblem"\nicon_key = "${emblemKey(e)}"\nkey_id = true\n` + LANGS.map(l => `name.${l} = ${tomlStr(e.name)}\n`).join('');
+  let items = `type = "VRFW.Item"\n# Custom Kits: the emblems made with the app (generated; do not edit)\n\n[defaults.base]\ncategory = "emblem"\n`;
+  for (const e of ems) items += `\n[[add]]\nid = "${emblemItem(e)}"\nbased_on = "${EMBLEM_BASE_ITEM}"\nicon_key = "${emblemKey(e)}"\n\n[add.base]\n` + LANGS.map(l => `name.${l} = ${tomlStr(e.name)}\n`).join('');
   out['Teams/Emblems/crests.toml'] = items;
   out['Framework/GameFiles/menu/200_icon/01_icon_emblem/game_file.toml'] = `type = "VRFW.Game.File"\nschema = 1\n\n[[add]]\ngame_path = "menu/200_icon/01_icon_emblem"\n`;
-  out['Interface/EmblemTabs/custom_emblems.toml'] = `type = "VRFW.Menu.EmblemTab"\nschema = 1\n# the emblem picker's tab of the emblems made with the app\n\n[[add]]\nid = "${legacyMod() ? 'custom' : `custom_${uidOf()}`}"\norder = 300\nicon = "${TAB_ICON}"\nicon_off = "${TAB_ICON}_off"\nemblems = [${ems.map(e => `"${emblemKey(e)}"`).join(', ')}]\n`;
+  out['Interface/EmblemTabs/custom_emblems.toml'] = `type = "VRFW.Menu.EmblemTab"\nschema = 1\n# the emblem picker's tab of the emblems made with the app\n\n[[add]]\nid = "${legacyMod() ? 'custom' : `custom_${uidOf()}`}"\norder = 300\nicon = "${TAB_ICON}"\nicon_off = "${TAB_ICON}_off"\n`;   // it lists every emblem of the mod by itself
   const rows = ems.filter(e => e.measure).map(e => { const m = e.measure; return `\n[[add]]\nemblem = "${emblemKey(e)}"\n${m.hue == null ? '' : `hue = ${m.hue}\n`}strength = ${m.strength.toFixed(3)}\nshare = ${m.share.toFixed(3)}\nvalue = ${m.value.toFixed(3)}\n`; });
   if (rows.length) out['Teams/emblem_colours.toml'] = `type = "VRFW.Team.EmblemColour"\nschema = 1\n${rows.join('')}`;
   out[`${TAB_DIR}/image.toml`] = `type = "VRFW.Image"\nschema = 1\n\n[[VRFW.ImageTexture]]\natlas = "${TAB_ATLAS}"\nid = "${TAB_TEX}"\nsize = [292, 96]\n` +
@@ -50,7 +54,7 @@ async function syncEmblemAssets() {
   try {
     const d = await dirAt(MOD_EMBLEM_DIR_OF()), names = [];
     for await (const [n] of d.entries()) names.push(n);
-    for (const n of names) if (/^em98/.test(n) && !keep.has(n)) await d.removeEntry(n);
+    for (const n of names) if (/^em\d/.test(n) && !keep.has(n)) await d.removeEntry(n);   // the folder is the mod's own
   } catch (e) { /* nothing there yet */ }
   const iconDir = [MOD, ...TAB_DIR.split('/')];
   if (!store.emblems.length) { await removeAt(iconDir, true); return; }
@@ -63,6 +67,25 @@ async function readEmblem(path, r) {
   const bytes = new Uint8Array(await (await fileAt(path, r)).arrayBuffer()), g = G4TX.parse(bytes);
   const im = G4TX.decodeEntry(bytes, g.ents[0]); if (!im) throw new Error('unknown texture format');
   return { data: new Uint8ClampedArray(im.data.buffer || im.data), w: im.w, h: im.h };
+}
+const myEmblemPixels = e => readEmblem([...MOD_EMBLEM_DIR_OF(), emblemKey(e) + '.g4tx']);
+async function writeEmblemTex(key, px) {
+  const l = new Uint8Array(ESIZE * ESIZE); BC7.encode(px, ESIZE, ESIZE, l, 0); await sleep();
+  const s = new Uint8Array(ESIZE * ESIZE / 4); BC7.encode(halveAlpha(px, ESIZE, ESIZE), ESIZE / 2, ESIZE / 2, s, 0);
+  await writeAt([...MOD_EMBLEM_DIR_OF(), key + '.g4tx'], G4TX.build(EMBLEM_TPL.l, [key], [l]));
+  await writeAt([...MOD_EMBLEM_DIR_OF(), key + '_s.g4tx'], G4TX.build(EMBLEM_TPL.s, [key + '_s01'], [s]));
+}
+// the crests made before 2.2.1 under a key the save-slot screen shows (their pictures written again under it); how many
+async function rekeyEmblems() {
+  let done = 0;
+  for (const e of store.emblems) {
+    if (/^em9[2-6]\d{4}$/.test(emblemKey(e))) continue;
+    try {
+      const im = await myEmblemPixels(e); if (im.w !== ESIZE || im.h !== ESIZE) continue;
+      const key = newEmblemKey(e.n); await writeEmblemTex(key, im.data); e.key = key; done++;
+    } catch (err) { console.error(err); }   // its picture is missing: it keeps its key
+  }
+  return done;
 }
 const toImageCanvas = im => { const c = document.createElement('canvas'); c.width = im.w; c.height = im.h; c.getContext('2d').putImageData(new ImageData(im.data, im.w, im.h), 0, 0); return c; };
 function emblemImage(px, entry) {
@@ -215,6 +238,34 @@ async function startEmblem(key, btn) {
   if (!key && hasBackground(im)) status(T('This picture has a background. If you like, use «Make the background transparent».'));
   showStep();
 }
+// a crest of the user's opened again: to change it (same crest in the game) or to start a new one from it
+async function openEmblem(e, copy) {
+  if (busy) return;
+  if (anyEdit() && !confirm(isEmblem() ? T('You have changes not generated yet in this crest. Switch anyway?') : T('You have changes not generated yet in this kit. Switch anyway?'))) return;
+  busy = true; status(T('Opening the crest…'));
+  let im;
+  try { im = await myEmblemPixels(e); if (im.w !== ESIZE || im.h !== ESIZE) throw new Error('unexpected size'); }
+  catch (err) { status(T('Could not open this crest: ') + err.message, 'err'); busy = false; return; }
+  busy = false;
+  if (view3d) setView3d(false);
+  if (mode !== 'emblem') await setMode('emblem');
+  const key = e.from || null;
+  cur = { type: 'emblem', key, from: e, copy, imported: !key, base: { name: key ? 'Game crest {key}' : 'Your picture', key, textures: [{ role: 'Emblema', kind: 'emblem' }], models: [] },
+    tex: [{ images: [emblemImage(im.data, key || 'picture')] }], t: 0, i: 0, sel: null, step: 1, finished: false, num: {}, icon: null };
+  $('#emname').value = copy ? T('{name} (copy)', { name: e.name }) : e.name; $('#emprice').value = String(e.price ?? 1);
+  document.querySelectorAll('#bases .row, #ebases .ebase').forEach(r => r.classList.remove('on'));
+  status(copy ? T('Copying the crest «{name}»: change what you want and generate it as a new crest.', { name: e.name }) : T('Editing the crest «{name}»: generate it again to save the changes.', { name: e.name }), 'ok');
+  showStep();
+}
+// a crest of the user's as a PNG, to recolour in another app and bring back with «Use a picture of mine…»
+async function exportEmblem(e) {
+  try {
+    const c = toImageCanvas(await myEmblemPixels(e)), blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const a = el('a', { href: URL.createObjectURL(blob), download: `${e.name.replace(/[\\/:*?"<>|]+/g, '_') || 'crest'}.png` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    status(T('«{name}» was saved as a PNG (in your Downloads folder). Recolour it in another app, then bring it back with «Edit» → «{button}».', { name: e.name, button: T('em.import') }), 'ok');
+  } catch (err) { status(T('Could not export: ') + err.message, 'err'); }
+}
 // the editor's button: the whole picture replaced by one of the user's
 async function importEmblemPicture() {
   if (!isEmblem()) return; const f = await pickImage(); if (!f) return;
@@ -250,23 +301,23 @@ async function generateEmblem() {
   if (busy || !isEmblem()) return;
   const name = $('#emname').value.trim(), price = Math.max(0, Math.min(9999, Math.round(+$('#emprice').value || 0)));
   if (!name) { status(T('Give the crest a name before generating it.'), 'err'); $('#emname').focus(); return; }
-  const n = Math.max(store.nextEm || 0, store.emblems.reduce((m, e) => Math.max(m, e.n), 0)) + 1;
+  const old = cur.from && !cur.copy && store.emblems.includes(cur.from) ? cur.from : null;
+  const n = old ? old.n : Math.max(store.nextEm || 0, store.emblems.reduce((m, e) => Math.max(m, e.n), 0)) + 1;
   busy = true; $('#next').disabled = true; $('#prev').disabled = true;
   try {
-    const e = { n, key: `em98${uidOf()}${pad(n, 4)}`, item: `emblem_${uidOf()}_${n}`, name, price, from: cur.key || null }, key = emblemKey(e);
+    const e = old ? { ...old, name, price } : { n, key: newEmblemKey(n), item: `emblem_${uidOf()}_${n}`, name, price, from: cur.key || null }, key = emblemKey(e);
     status(T('Generating the crest…')); await sleep(30);
     const px = finalPixels(cur.tex[0].images[0]);
-    const l = new Uint8Array(ESIZE * ESIZE); BC7.encode(px, ESIZE, ESIZE, l, 0); await sleep();
-    const s = new Uint8Array(ESIZE * ESIZE / 4); BC7.encode(halveAlpha(px, ESIZE, ESIZE), ESIZE / 2, ESIZE / 2, s, 0);
-    await writeAt([...MOD_EMBLEM_DIR_OF(), key + '.g4tx'], G4TX.build(EMBLEM_TPL.l, [key], [l]));
-    await writeAt([...MOD_EMBLEM_DIR_OF(), key + '_s.g4tx'], G4TX.build(EMBLEM_TPL.s, [key + '_s01'], [s]));
+    await writeEmblemTex(key, px);
     e.measure = measureEmblem(px);
     const p0 = cur.tex[0].images[0].pal[0]; e.color = p0 ? toHex(p0.to || p0.c) : '#888888';
-    store.rev++; store.nextEm = n; store.emblems.push(e);
+    store.rev++;
+    if (old) store.emblems[store.emblems.indexOf(old)] = e; else { store.nextEm = n; store.emblems.push(e); }
     await writeMod();
     renderMyKits(); status('');
     cur.finished = true;
-    doneSteps(name, [T('In the game’s Mods screen, check that «{mod}» is switched on.', { mod: modName() }), T('Open the game through Steam.'),
+    if (old) doneSteps(name, [T('Close and reopen the game: whoever already bought it sees the new version (nothing to buy again).')]);
+    else doneSteps(name, [T('In the game’s Mods screen, check that «{mod}» is switched on.', { mod: modName() }), T('Open the game through Steam.'),
       T('Go to the General Store and buy the crest (it costs {price}).', { price: tokens(price) }), T('In your team, choose the crest: the ones you make sit together in a tab of their own in the crest picker (after the series tabs).')]);
   } catch (err) { console.error(err); status(T('Something went wrong while generating: ') + err.message, 'err'); }
   busy = false; $('#next').disabled = false; showStep();
