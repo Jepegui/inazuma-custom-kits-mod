@@ -5,3 +5,6 @@ desktop.ini
 .DS_Store
 # the mods made while testing the app
 app/mods/
+# release zips and the game's files (reference): never in the repository
+*.zip
+app/reference/

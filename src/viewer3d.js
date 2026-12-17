@@ -23,17 +23,27 @@ function parseG4M(mdBuf, mgBuf, allLods) {
   const ents = [];
   for (let k = 0; k < n; k++) {
     const o = 0xa0 + k * 0x50;
-    ents.push({ voff: md.getUint32(o, true), ioff: md.getUint32(o + 4, true), vcnt: md.getUint32(o + 8, true), icnt: md.getUint32(o + 12, true), lod: md.getUint32(o + 0x34, true), mat: md.getUint8(o + 0x43), pstart: md.getUint16(o + 0x3a, true), pcnt: md.getUint8(o + 0x3c), stride: md.getUint8(o + 0x3e) });
+    ents.push({ voff: md.getUint32(o, true), ioff: md.getUint32(o + 4, true), vcnt: md.getUint32(o + 8, true), icnt: md.getUint32(o + 12, true), lod: md.getUint32(o + 0x34, true), mat: md.getUint8(o + 0x43), lay: md.getUint8(o + 0x42), pstart: md.getUint16(o + 0x3a, true), pcnt: md.getUint8(o + 0x3c), stride: md.getUint8(o + 0x3e) });
   }
+  // the vertex layouts after the mesh list (8 bytes: type, offset, -, -, format u32; type 0 ends one): a mesh's is its byte
+  // +0x42 plus one, and its uv (type 10) is two unorm16 (14), two snorm16 (18: Epsilon, Gemini Storm…) or two floats (2)
+  const lays = [[]];
+  for (let q = 0xa0 + n * 0x50; q + 8 <= md.byteLength; q += 8) {
+    const t = md.getUint8(q), f = md.getUint32(q + 4, true);
+    if (t > 16 || md.getUint8(q + 1) > 80 || f > 0x40) break;
+    if (t) lays[lays.length - 1].push([t, f]); else lays.push([]);
+  }
+  const uvFormat = e => ((lays[e.lay + 1] || []).find(x => x[0] === 10) || [])[1];
   const avg = Math.round(vsize / ents.reduce((s, e) => s + e.vcnt, 0)) || 68;
   return ents.filter(e => allLods || (e.lod & 1)).map(e => {   // the most detailed level only (and the parts shown at every level)
     const pos = new Float32Array(e.vcnt * 3), nrm = new Float32Array(e.vcnt * 3), uv = new Float32Array(e.vcnt * 2), w = new Float32Array(e.vcnt * 4), bi = new Uint8Array(e.vcnt * 4);
     // each mesh's own vertex size (+0x3e): 68 with the uv as two unorm16, 72 with it as two floats (a few cuts mix both)
-    const stride = e.stride === 68 || e.stride === 72 ? e.stride : avg, fuv = stride === 72;
+    const stride = e.stride === 68 || e.stride === 72 ? e.stride : avg, fuv = stride === 72, snorm = uvFormat(e) === 18;
     for (let v = 0; v < e.vcnt; v++) {
       const b = e.voff + v * stride;
       for (let c = 0; c < 3; c++) { pos[v * 3 + c] = mg.getFloat32(b + c * 4, true); nrm[v * 3 + c] = mg.getInt16(b + 0x0c + c * 2, true) / 32767; }
       if (fuv) { uv[v * 2] = mg.getFloat32(b + 0x40, true); uv[v * 2 + 1] = mg.getFloat32(b + 0x44, true); }
+      else if (snorm) { uv[v * 2] = mg.getInt16(b + 0x40, true) / 32767; uv[v * 2 + 1] = mg.getInt16(b + 0x42, true) / 32767; }
       else { uv[v * 2] = mg.getUint16(b + 0x40, true) / 65535; uv[v * 2 + 1] = mg.getUint16(b + 0x42, true) / 65535; }
       for (let c = 0; c < 4; c++) { w[v * 4 + c] = mg.getUint16(b + 0x24 + c * 2, true) / 65535; bi[v * 4 + c] = mg.getUint8(b + 0x34 + c); }
     }

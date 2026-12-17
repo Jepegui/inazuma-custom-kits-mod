@@ -56,7 +56,7 @@ const DEFAULT_TAB = 8;   // the series with the fewest kits of the game
 const tabOf = () => SERIES.find(x => x[0] === (store.tab ?? DEFAULT_TAB));
 let store = { rev: 0, next: 0, kits: [], emblems: [], nextEm: 0 };   // what was made with this tool (kept inside the mod)
 let allMods = [];                   // every mod made with the app in the mods folder: { folder, store }
-const FILES_REV = 16;   // raise when modFiles() writes something new
+const FILES_REV = 17;   // raise when modFiles() writes something new
 let mode = 'kit';                   // what the side list offers: 'kit' or 'emblem'
 let cur = null;                     // the kit being edited
 let busy = false;
@@ -277,7 +277,8 @@ function pieceNames(base) {
 const pieceGroup = names => (names[0] || '').replace('keeper_', '');
 // The name the game gives the texture of a kit, and from it the names of its card busts (u<mesh>_<texture>_00, <texture> with
 // the body variant as its last two digits): VRFW 0.4.6 makes it k<4 letters><01 players / 51 keepers>_<10 home / 20 away>,
-// the letters from the crc32 of <mod>.<kit>.<row of the base's clothes> (checked against the 26 of VictoryRoadDeluxe's kits)
+// the letters from the crc32 of <mod>.<kit>.<row of the base's clothes> (checked against the 26 of VictoryRoadDeluxe's kits),
+// but only for a kit with busts in its Home\minifaces / Away\minifaces: any other keeps the base's name and its cards
 function servedName(k, base, ti, keeper) {
   for (const m of base.models) for (const col of keeper ? ['uniformKeeperModelIdCrc', 'uniformFielderModelIdCrc'] : ['uniformFielderModelIdCrc', 'uniformKeeperModelIdCrc']) {
     const c = m.cells[col]; if (!c || c[1] !== ti) continue;
@@ -310,6 +311,10 @@ async function adoptOldFiles() {
       files.push(await writeTex(k, names[ti], bytes));
     }
     k.files = files; delete k.busts;
+  }
+  for (const k of store.kits) if (k.bustRev === BUST_REV) for (const n of k.busts || []) {   // app 2.3 kept the card busts together
+    let f; try { f = await fileAt([MOD, ...OLD_BUST_DIR, n + '_l.g4tx']); } catch (e) { continue; }   // already in the kit's folder
+    await writeAt(bustAt(k, n), await f.arrayBuffer());
   }
 }
 const isOldFile = f => !!f && f.startsWith('_uniform/');
@@ -411,14 +416,15 @@ function buildPalette(px, n, alpha = false) {
 // a texture's starting file: the kit's own (editing or copying a kit made before) or the base's
 const kitFileOf = ti => cur && cur.from && cur.from.files && cur.from.files[ti];
 function srcFile(ti) {
-  const f = kitFileOf(ti);
-  return f ? fileAt(texAt(f.split('/'))) : texFile(cur.base, cur.base.textures[ti]);
+  const t = cur.base.textures[ti], f = kitFileOf(t.kind === 'female' ? t.of : ti);
+  return f ? fileAt(texAt(f.split('/'))) : texFile(cur.base, t);
 }
 async function loadTexture(ti) {
   const t = cur.tex[ti]; if (t.images) return;
   const bytes = new Uint8Array(await (await srcFile(ti)).arrayBuffer());
-  const g = G4TX.parse(bytes); t.images = [];
+  const g = G4TX.parse(bytes), bt = cur.base.textures[ti], fromKit = !!kitFileOf(bt.kind === 'female' ? bt.of : ti); t.images = [];
   for (const e of g.ents) {
+    if (!ownImage(cur.base, ti, e.name, fromKit)) continue;
     // the images _20 (top), _30 (bottom) and the extra parts (_21, _22, _40 …, _10 a whole suit), with their occlusion maps
     if (/_\d\doc$/.test(e.name)) { const o = G4TX.decodeEntry(bytes, e); if (o) { t.oc = t.oc || {}; t.oc[e.name.slice(e.name.lastIndexOf('_'), -2)] = o; } continue; }
     // _msk: red where the game paints the player's skin (bare arms and legs)
@@ -430,6 +436,14 @@ async function loadTexture(ti) {
     await sleep();
   }
 }
+// in a base with female bodies the male and female images share the kit's one file (see withFemale): each texture
+// keeps the images named after its own file (u020701_20 …, u020702_20 …)
+const femaleOf = (base, ti) => base.textures.findIndex(x => x.kind === 'female' && x.of === ti);
+const stemOf = t => t.path.split('/').pop().slice(0, 7);
+// the names the female images take in the kit's file: Genesis's own have the male ones' names (u021201_20), so they become
+// u021202_20 … (base.rename; see writeRenamed)
+const kitStem = (base, t) => t.kind === 'female' && base.rename ? base.rename.to : stemOf(t);
+const ownImage = (base, ti, name, fromKit) => { const t = base.textures[ti]; return !(t.kind === 'female' || femaleOf(base, ti) >= 0) || name.startsWith(fromKit ? kitStem(base, t) : stemOf(t)); };
 const edited = im => !!(im.override || im.stickers.length || im.pal.some(p => p.to));
 // the recoloured pixels (alpha 255, or the base's own alpha for a picture with see-through parts), in a buffer of its own
 function recolour(im) {
@@ -527,12 +541,11 @@ optional = true
     images += `\n[[VRFW.ImageRecipe]]\nid = "${kitIconKey(k)}"\npng = "${kitIconKey(k)}.png"\n\n[[VRFW.ImageTexture]]\natlas = "#/menu/200_icon/02_icon_item/${iconSub()}.g4tx"\nid = "${kitIconKey(k)}"\nrecipe = "${kitIconKey(k)}"\nsize = [256, 256]\n`;
     sell(k, k.item ? `${MOD}.Kit.${id}` : `${MOD}.${id}`);
   }
-  const gameFile = path => `type = "VRFW.Game.File"\nschema = 1\n\n[[add]]\ngame_path = "${path}"\n`;
   if (kits.length) {
     out[PINS_TOML] = `type = "VRFW.Framework.NumberPins"\nspace = "kit"\n\n[numbers]\n${pins}`;
     out[`Interface/Images/${iconSub()}/image.toml`] = images;
     out['Interface/Sprites/kit_icons.toml'] = `type = "VRFW.Game.SpriteRedirect"\nschema = 1\n\n[[add]]\nid = "${legacyMod() ? 'kit_icons' : `kit_icons_${uidOf()}`}"\natlas = "#/menu/200_icon/02_icon_item/icon_item07.g4tx"\nown_atlas = "#/menu/200_icon/02_icon_item/${iconSub()}.g4tx"\nsprites = [${kits.map(k => `"${kitIconKey(k)}"`).join(', ')}]\n`;
-    if (kits.some(k => (k.busts || []).length)) out[`${BUST_DIR.join('/')}/game_file.toml`] = gameFile(BUST_DIR.slice(2).join('/'));
+    for (const r of renamedInUse()) out[`${[...RENAMED_DIR, r.from].join('/')}/game_file.toml`] = `type = "VRFW.Game.File"\nschema = 1\n\n[[add]]\ngame_path = "chr/${r.folder}"\n`;
   }
   emblemFiles(out);
   for (const e of store.emblems) sell(e, `${MOD}.${emblemItem(e)}`);
@@ -540,6 +553,7 @@ optional = true
     Object.entries(sold).map(([p, items]) => `\n[[edit.sell]]\nprice = { "VR.Currency.Passion_Points" = ${p} }\nstock = 1\nitems = [\n${items.map(x => `  "${x}",\n`).join('')}]\n`).join('');
   return out;
 }
+const renamedInUse = () => [...new Set(store.kits.map(k => { const b = findBase(k); return b && b.rename; }).filter(Boolean))];
 async function writeMod() {
   await adoptOldFiles();   // copies only: the old files go once the mod is written
   const files = modFiles(), enc = new TextEncoder();
@@ -560,8 +574,8 @@ async function writeMod() {
     for await (const [n] of dir.entries()) names.push(n);
     for (const n of names) if (!keep.has(n)) await dir.removeEntry(n, { recursive: true });
   } catch (e) { /* nothing there yet */ }
-  try {
-    const bd = await dirAt([MOD, ...BUST_DIR]), keep = new Set(store.kits.flatMap(k => (k.busts || []).map(b => b + '_l.g4tx'))), names = [];
+  for (const k of store.kits) for (const side of ['Home', 'Away']) try {
+    const bd = await dirAt(texAt([kitId(k), side, 'minifaces'])), keep = new Set((k.busts || []).map(b => b + '_l.g4tx')), names = [];
     for await (const [n] of bd.entries()) names.push(n);
     for (const n of names) if (!keep.has(n)) await bd.removeEntry(n);
   } catch (e) { /* nothing there yet */ }
@@ -570,10 +584,16 @@ async function writeMod() {
     for await (const [n] of icons.entries()) names.push(n);
     for (const n of names) if (!keep.has(n)) await icons.removeEntry(n);
   } catch (e) { /* nothing there yet */ }
+  try {   // the female models of bases no kit uses any more
+    const rd = await dirAt([MOD, ...RENAMED_DIR]), keep = new Set(renamedInUse().map(r => r.from)), names = [];
+    for await (const [n] of rd.entries()) names.push(n);
+    for (const n of names) if (!keep.has(n)) await rd.removeEntry(n, { recursive: true });
+  } catch (e) { /* nothing there yet */ }
   await syncEmblemAssets();   // the emblem textures of emblems that are gone, the tab icons
   for (const [p, text] of Object.entries(files)) await writeAt([MOD, ...p.split('/')], typeof text === 'string' ? enc.encode(text) : text);
   // what VRFW 0.4.6 no longer reads: the old kit files and the textures now in the kits' folders
   await removeAt([MOD, 'Teams', 'Kits'], true); await removeAt([MOD, 'Items', 'Shop'], true);
+  await removeAt([MOD, ...OLD_BUST_DIR], true);
   if (!store.kits.some(k => k.files.some(isOldFile))) await removeAt([MOD, 'Framework', 'GameFiles', 'chr'], true);
 }
 
@@ -675,12 +695,12 @@ const stepsOf = () => cur && cur.type === 'emblem' ? E_STEPS : STEPS;
 const isEmblem = () => !!(cur && cur.type === 'emblem');
 const SIDE = { 1: 'principal', 2: 'alternativo' };
 const KIND = { gloves: 'Gloves (GK)', shoes: 'Boots', shoesK: 'Boots (GK)', armband: 'Armband' };
-const texLabel = t => T(t.kind ? KIND[t.kind] : t.role.startsWith('GR') ? 'Goalkeeper' : 'Player');
+const texLabel = t => T(t.kind === 'female' ? (t.role.startsWith('GR') ? 'Goalkeeper (female)' : 'Player (female)') : t.kind ? KIND[t.kind] : t.role.startsWith('GR') ? 'Goalkeeper' : 'Player');
 const partLabel = im => PART[im.part] ? T(PART[im.part]) : im.kind ? T(KIND[im.kind]) : T('Extra part') + ' ' + im.part.slice(1);
 // the catalogue's roles (Portuguese: the code finds textures by them), in the interface's language
-const ROLE_EN = { 'Botas GR': 'GK boots', Campo: 'Outfield', GR: 'Goalkeeper', Luvas: 'Gloves', Botas: 'Boots', 'Braçadeira': 'Armband', principal: 'home', alternativo: 'away' };
-const ROLE_ES = { 'Botas GR': 'Botas de portero', Campo: 'Jugador', GR: 'Portero', Luvas: 'Guantes', Botas: 'Botas', 'Braçadeira': 'Brazalete', principal: 'local', alternativo: 'visitante' };
-const roleLabel = r => UI_LANG === 'pt' ? r : r.replace(/Botas GR|Campo|GR|Luvas|Botas|Braçadeira|principal|alternativo/g, m => (UI_LANG === 'es' ? ROLE_ES : ROLE_EN)[m]);
+const ROLE_EN = { 'Botas GR': 'GK boots', Campo: 'Outfield', GR: 'Goalkeeper', Luvas: 'Gloves', Botas: 'Boots', 'Braçadeira': 'Armband', feminino: 'female', principal: 'home', alternativo: 'away' };
+const ROLE_ES = { 'Botas GR': 'Botas de portero', Campo: 'Jugador', GR: 'Portero', Luvas: 'Guantes', Botas: 'Botas', 'Braçadeira': 'Brazalete', feminino: 'femenino', principal: 'local', alternativo: 'visitante' };
+const roleLabel = r => UI_LANG === 'pt' ? r : r.replace(/Botas GR|Campo|GR|Luvas|Botas|Braçadeira|feminino|principal|alternativo/g, m => (UI_LANG === 'es' ? ROLE_ES : ROLE_EN)[m]);
 // a base's name in the interface's language (the kits without sponsors, the game's crests)
 const baseLabel = b => T(b.name, { key: b.key }).replace(' (no sponsors)', T(' (no sponsors)'));
 const usable = t => !t.kind || !!refRoot;   // gloves, boots and armband come from the reference folder
@@ -747,15 +767,16 @@ function numMesh(m) {
   return numMeshCache.get(m);
 }
 let sceneToken = 0;
-async function scene3d(v, type, role, msgEl) {
+async function scene3d(v, type, role, msgEl, femaleTi = -1) {
   if (!v || !cur) return;
   const token = ++sceneToken, say = t => { if (msgEl) { msgEl.textContent = t; msgEl.hidden = !t; } };
   if (!refRoot) { v.setParts([]); say(T('The 3D view uses the game’s models from the reference folder: connect it first (in the list of bases).')); return; }
   const side = type === 0 ? 'principal' : 'alternativo', all = cur.base.textures.map((t, i) => [t, i]);
-  const main = all.find(([t]) => !t.kind && t.role.includes(side) && t.role.startsWith(role === 'K' ? 'GR' : 'Campo')) || all.find(([t]) => !t.kind && t.role.includes(side));
+  const main = femaleTi >= 0 ? all[femaleTi] : all.find(([t]) => !t.kind && t.role.includes(side) && t.role.startsWith(role === 'K' ? 'GR' : 'Campo')) || all.find(([t]) => !t.kind && t.role.includes(side));
   if (!main || !main[0].mesh) { v.setParts([]); say(T('This base has no 3D model in the reference folder.')); return; }
   try {
     const [mt, mi] = main, parts = [];
+    if (!cur.tex[mi].images) await ensureLoaded(mi);
     const imgs = cur.tex[mi].images || [], meshes = await loadMesh(mt.mesh);
     for (const p of new Set(meshes.map(m => m.part))) {   // each part with its own image (the top's or the bottom's when it has none)
       const im = imgs.find(x => x.part === p) || imgs.find(x => x.part === (p[1] === '3' ? '_30' : '_20'));
@@ -791,9 +812,9 @@ async function scene3d(v, type, role, msgEl) {
     v.setParts(parts); say('');
   } catch (e) { say(T('Could not open the 3D model: ') + e.message); }
 }
-function editorRole() { const t = cur.base.textures[cur.t]; return t.kind === 'gloves' || t.kind === 'shoesK' || (!t.kind && t.role.startsWith('GR')) ? 'K' : 'F'; }
+function editorRole() { const t = cur.base.textures[cur.t]; return t.kind === 'gloves' || t.kind === 'shoesK' || t.role.startsWith('GR') ? 'K' : 'F'; }
 let q3 = null;
-function queue3d() { clearTimeout(q3); q3 = setTimeout(() => { if (view3d && cur && (cur.step === 1 || cur.step === 2)) scene3d(viewerOf('v3d'), cur.step - 1, editorRole(), $('#v3dmsg')); }, 180); }
+function queue3d() { clearTimeout(q3); q3 = setTimeout(() => { if (view3d && cur && (cur.step === 1 || cur.step === 2)) scene3d(viewerOf('v3d'), cur.step - 1, editorRole(), $('#v3dmsg'), cur.base.textures[cur.t].kind === 'female' ? cur.t : -1); }, 180); }
 function setView3d(on) {
   view3d = on && !!viewerOf('v3d');
   $('#view').hidden = view3d; $('#v3dbox').hidden = !view3d;
@@ -914,6 +935,7 @@ function renderEditor() {
   const im = curImg(), pal = $('#palette'); pal.textContent = '';
   $('#overridebox').hidden = !(im && im.override);
   $('#palbox').hidden = !!(im && im.override);
+  $('#samecolours').hidden = !(im && im.kind === 'female');
   $('#zonebox').hidden = view3d || !hasZones(); $('#nozones').hidden = view3d || hasZones() || !im || !!im.kind;
   if (view3d) queue3d();
   if (im && !im.override) im.pal.forEach(p => {
@@ -942,6 +964,18 @@ async function openTex(i) {
     busy = true; renderEditor(); status(T('Opening {what}…', { what: texLabel(cur.base.textures[i]).toLowerCase() }));
     try { await loadTexture(i); status(''); } catch (e) { status(T('Could not open this part: ') + e.message, 'err'); cur.tex[i].images = []; }
     busy = false;
+  }
+  renderEditor();
+}
+// a female image takes the colour changes of the male image of the same part: each colour, the change of the nearest male one
+async function sameColours() {
+  const im = curImg(), mi = cur.base.textures[cur.t].of; if (!im || busy) return;
+  await ensureLoaded(mi);
+  const m = (cur.tex[mi].images || []).find(x => x.part === im.part); if (!m) return;
+  for (const p of im.pal) {
+    let best = null, bd = 48 * 48;
+    for (const q of m.pal) { const d = (q.c[0] - p.c[0]) ** 2 + (q.c[1] - p.c[1]) ** 2 + (q.c[2] - p.c[2]) ** 2; if (d < bd) { bd = d; best = q; } }
+    p.to = best && best.to ? p.c.map((c, k) => Math.max(0, Math.min(255, c + best.to[k] - best.c[k]))) : null;
   }
   renderEditor();
 }
@@ -1068,6 +1102,61 @@ function drawIconPreview() {
   $('#iconreset').hidden = !cur.icon;
 }
 
+// the female bodies' own texture (Gemini Storm, Epsilon): VRFW serves the kit's one player.g4tx (keeper.g4tx) to every body,
+// and a female mesh looks in it for its own image names (u020702_20 …), so they go in that same file. The female images
+// edited on their own tab go as they are; the others, from the game, take the colour changes of the male ones (a kit made
+// before keeps the ones it has)
+async function withFemale(bytes, ti, fi) {
+  const read = async p => new Uint8Array(await (await p).arrayBuffer()), t = cur.base.textures[ti], ft = cur.base.textures[fi];
+  const fem = await read(srcFile(fi)), gf = G4TX.parse(fem), fromGame = !kitFileOf(ti), img = /_\d\d$/, fs = fromGame ? stemOf(ft) : kitStem(cur.base, ft);
+  const base = fromGame && await read(texFile(cur.base, t)), g = G4TX.parse(bytes), gb = base && G4TX.parse(base);
+  for (const e of gf.ents) {
+    if (!img.test(e.name) || !e.name.startsWith(fs)) continue;
+    const im = (cur.tex[fi].images || []).find(x => x.entry === e.name);
+    if (im && edited(im)) { G4TX.replaceEntry(fem, e, finalPixels(im)); await sleep(); continue; }
+    if (!fromGame) continue;
+    const part = e.name.slice(-3), mb = gb.ents.find(x => img.test(x.name) && x.name.endsWith(part)), mk = mb && g.ents.find(x => x.name === mb.name);
+    if (!mk) continue;
+    const a = G4TX.decodeEntry(base, mb), b = G4TX.decodeEntry(bytes, mk), f = G4TX.decodeEntry(fem, e);
+    if (!a || !b || !f || a.w !== b.w || a.h !== b.h) continue;
+    G4TX.replaceEntry(fem, e, recolourLike(a.data, b.data, f)); await sleep();
+  }
+  return G4TX.merge([[bytes, n => n.startsWith(stemOf(t))], [fem, n => n.startsWith(fs), n => kitStem(cur.base, ft) + n.slice(fs.length)]]);
+}
+// Genesis's female meshes find their images by the crc32 of the names (u021201_20, _20oc …) the male ones have: the mod
+// brings them (game files, for the game's own kit too) pointing to u021202_20 …, and the game's female texture with those names
+const RENAMED_DIR = ['Framework', 'GameFiles', 'female'];
+async function writeRenamed(base) {
+  const r = base.rename, dir = [MOD, ...RENAMED_DIR, r.from], game = (root, f) => fileAt(['data', root, 'chr', ...r.folder.split('/'), f], refRoot);
+  const bytes = async f => new Uint8Array(await (await f).arrayBuffer());
+  for (const t of r.textures) {
+    const d = await bytes(game('dx11', t + '.g4tx')), names = G4TX.parse(d).ents.map(e => e.name);
+    if (t === r.textures[0]) for (const m of r.meshes) {
+      const md = await bytes(game('common', m + '.g4md')), dv = new DataView(md.buffer);
+      for (const n of names) {
+        const a = G4TX.crc(n), b = G4TX.crc(r.to + n.slice(r.from.length)); let k = 0;
+        for (let i = 0; i + 4 <= md.length; i += 4) if (dv.getUint32(i, true) === a) { dv.setUint32(i, b, true); k++; }
+        if (k !== 1) throw new Error(`${m}.g4md: ${k} × ${n}`);
+      }
+      await writeAt([...dir, m + '.g4md'], md);
+    }
+    await writeAt([...dir, t + '.g4tx'], G4TX.merge([[d, null, n => r.to + n.slice(r.from.length)]]));
+  }
+}
+// f's pixels with the colour changes that turned a into b (same size): each colour of a goes to the colour most of its
+// pixels have in b, and each colour of f takes the change of the nearest colour of a
+function recolourLike(a, b, f) {
+  const n = a.length / 4, { pal, idx } = buildPalette(a, n), modes = pal.map(() => new Map());
+  for (let i = 0, p = 0; i < n; i++, p += 4) { const k = (b[p] >> 3) << 10 | (b[p + 1] >> 3) << 5 | (b[p + 2] >> 3), m = modes[idx[i]]; if (m) { const e = m.get(k) || [0, 0, 0, 0]; e[0]++; e[1] += b[p]; e[2] += b[p + 1]; e[3] += b[p + 2]; m.set(k, e); } }
+  const delta = pal.map((c, i) => { let best = null; for (const e of modes[i].values()) if (!best || e[0] > best[0]) best = e; return best ? [best[1] / best[0] - c.c[0], best[2] / best[0] - c.c[1], best[3] / best[0] - c.c[2]] : [0, 0, 0]; });
+  const fp = buildPalette(f.data, f.w * f.h), fd = fp.pal.map(c => {
+    let bi = -1, bd = 48 * 48; pal.forEach((q, i) => { const d = (q.c[0] - c.c[0]) ** 2 + (q.c[1] - c.c[1]) ** 2 + (q.c[2] - c.c[2]) ** 2; if (d < bd) { bd = d; bi = i; } });
+    return bi < 0 ? [0, 0, 0] : delta[bi];
+  });
+  const out = new Uint8ClampedArray(f.data);
+  for (let i = 0, p = 0; i < f.w * f.h; i++, p += 4) { const d = fd[fp.idx[i]]; if (d) { out[p] += d[0]; out[p + 1] += d[1]; out[p + 2] += d[2]; } }
+  return out;
+}
 async function generate() {
   if (busy || !cur) return;
   const name = $('#kitname').value.trim(), price = Math.max(0, Math.min(9999, Math.round(+$('#kitprice').value || 0)));
@@ -1080,13 +1169,15 @@ async function generate() {
     const ids = old ? { item: old.item, icon: kitIconKey(old) } : { item: `kit_${uidOf()}_${n}`, icon: `uni_ck${uidOf()}${pad(n, 4)}` }, names = pieceNames(cur.base);
     const changed = new Set(names.filter((_, ti) => (cur.tex[ti].images || []).some(edited) || kitFileOf(ti)).map(pieceGroup));
     for (let ti = 0; ti < cur.base.textures.length; ti++) {
-      const t = cur.base.textures[ti];
+      const t = cur.base.textures[ti], fi = femaleOf(cur.base, ti);
+      if (t.kind === 'female') { files.push(null); continue; }   // in the male one's file
       if (t.kind && !changed.has(pieceGroup(names[ti]))) { files.push(null); continue; }
       status(T('Generating {n} of {t}: {what}…', { n: ti + 1, t: cur.base.textures.length, what: roleLabel(t.role) })); await sleep(30);
       const bytes = new Uint8Array(await (await srcFile(ti)).arrayBuffer()), g = G4TX.parse(bytes);
       for (const im of cur.tex[ti].images || []) if (edited(im)) { G4TX.replaceEntry(bytes, g.ents.find(x => x.name === im.entry), finalPixels(im)); await sleep(); }
-      files.push(await writeTex(ids, names[ti], bytes));
+      files.push(await writeTex(ids, names[ti], fi >= 0 ? await withFemale(bytes, ti, fi) : bytes));
     }
+    if (cur.base.rename) { status(T('Saving the female models…')); await writeRenamed(cur.base); }
     status(T('Saving the icon and the mod’s files…')); await sleep(30);
     if (!cur.icon) await refreshIcon3d();
     drawIconPreview();
@@ -1166,6 +1257,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('#export').addEventListener('click', exportPng);
   $('#addsticker').addEventListener('click', addSticker);
   $('#dropoverride').addEventListener('click', () => { const im = curImg(); if (im) { im.override = null; renderEditor(); } });
+  $('#samecolours').addEventListener('click', sameColours);
   $('#resetcolours').addEventListener('click', () => { const im = curImg(); if (im) { im.pal.forEach(p => p.to = null); renderEditor(); } });
   $('#zones').addEventListener('change', redraw);
   $('#iconpick').addEventListener('click', async () => { const f = await pickImage(); if (!f) return; try { cur.icon = await createImageBitmap(f); } catch (e) { status(T('Could not read that picture.'), 'err'); } drawIconPreview(); });

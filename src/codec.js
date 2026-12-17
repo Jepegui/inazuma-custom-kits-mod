@@ -218,6 +218,37 @@ function build(tpl, names, blobs) {
   datas.forEach((d, i) => out.set(d, dataStart + offs[i]));
   return out;
 }
-return { parse, dds, decodeEntry, replaceEntry, mipOffset, mipSize, build, crc };
+// one file with the images of several, each [bytes, keep(name)]: the header of the first, the entries copied as they are
+// (a kit whose female bodies have a texture of their own carries both families of images in its one player.g4tx)
+function merge(parts) {
+  let head = null; const list = [];
+  for (const [d, keep, rename] of parts) {
+    const g = parse(d), hdr = u16(d, 4);
+    if (!g.simple) throw new Error('a G4TX with shared entries cannot be merged');
+    if (!head) head = d.slice(0, hdr);
+    g.ents.forEach((e, i) => { if (!keep || keep(e.name)) list.push({ name: rename ? rename(e.name) : e.name, raw: d.slice(hdr + i * 0x30, hdr + i * 0x30 + 0x30), data: d.subarray(e.off, e.off + e.size) }); });
+  }
+  const names = list.map(x => x.name);
+  if (new Set(names).size !== names.length) throw new Error('two images with the same name');
+  const hdr = head.length, n = list.length, hashes = names.map(crc), idx = [...Array(n).keys()].sort((a, b) => hashes[a] - hashes[b]);
+  const entSize = n * 0x30, oHash = entSize, oIdx = oHash + 4 * n, oNoff = al(oIdx + n, 4), first = al(2 * n, 4) + 4;
+  const enc = names.map(s => Uint8Array.from([...s].map(c => c.charCodeAt(0)).concat([0])));
+  const blobLen = enc.reduce((a, b) => a + b.length, 0), tableSize = al(oNoff + first + blobLen, 4), dataStart = al(hdr + tableSize, 16);
+  let total = 0; const offs = list.map(x => { const o = total; total = al(total + x.data.length, 16); return o; });
+  const out = new Uint8Array(dataStart + total), dv = new DataView(out.buffer);
+  out.set(head);
+  dv.setUint32(0x0c, tableSize, true); dv.setUint16(0x20, n, true); dv.setUint16(0x22, n, true); dv.setUint32(0x2c, total, true);
+  const sh = [entSize / 4, oHash / 4, (dataStart - hdr) / 4, oIdx / 4, entSize / 4, oHash / 4, oNoff / 4];
+  dv.setUint32(0x38, sh[0], true); for (let i = 1; i < 7; i++) dv.setUint16(0x3c + (i - 1) * 2, sh[i], true);
+  list.forEach((x, i) => {
+    const o = hdr + i * 0x30; out.set(x.raw, o); dv.setUint32(o + 4, offs[i], true); dv.setUint32(o + 8, x.data.length, true);
+    dv.setUint32(hdr + oHash + i * 4, hashes[i], true); out[hdr + oIdx + i] = idx[i];
+  });
+  let q = 0;
+  for (let i = 0; i < n; i++) { dv.setUint16(hdr + oNoff + i * 2, first + q, true); out.set(enc[i], hdr + oNoff + first + q); q += enc[i].length; }
+  list.forEach((x, i) => out.set(x.data, dataStart + offs[i]));
+  return out;
+}
+return { parse, dds, decodeEntry, replaceEntry, mipOffset, mipSize, build, merge, crc };
 })();
 if (typeof module !== 'undefined') module.exports = { BC7, G4TX };

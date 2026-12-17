@@ -6,7 +6,8 @@
 // navel …) are asked as <mesh>_<texture>_00 (u090141_u119601_20_00), as the game's and IECross's own kit cards.
 // Each bust is drawn from the game's own meshes bent into the portrait pose (pose sets of the body types) and the kit's
 // texture, framed as the game's busts (fitted on existing busts), unlit; the second image is the mask of the skin.
-const BUST_DIR = ['Framework', 'GameFiles', 'menu', '200_icon', '10_icon_chr', 'uniform'];
+const OLD_BUST_DIR = ['Framework', 'GameFiles', 'menu', '200_icon', '10_icon_chr', 'uniform'];   // up to app 2.3
+const bustAt = (k, n) => texAt([kitId(k), /_20_\d\d$/.test(n) ? 'Away' : 'Home', 'minifaces', n + '_l.g4tx']);
 const BUST_SKIN = [228, 172, 138], BUST_MASK = [181, 247, 255];
 // body variant -> [pose set, pixels per metre, centre x, centre y above the top of the neck]
 let BUST_CAMS = {1: [0, 426, -0.008, 0.1045], 2: [0, 414, -0.004, 0.091], 3: [1, 382, 0.0, 0.1035], 4: [1, 384, -0.002, 0.104], 5: [2, 424, -0.006, 0.0675], 6: [1, 352, 0.006, 0.084], 7: [2, 342, 0.004, 0.06], 8: [1, 440, -0.006, 0.0775]};
@@ -100,8 +101,8 @@ const BustRenderer = (() => {
 // { parts: { '_20': { img, oc }, … }, top, oc, bottom, boc }
 // One card picture written as each file the game may read for it (see makeBusts), each with its own entry names
 // <file>_1 / _2: the game finds the picture by these names (a file whose entries carry another name shows an empty card).
-async function writeBust(stems, blobs) {
-  for (const n of stems) await writeAt([MOD, ...BUST_DIR, n + '_l.g4tx'], G4TX.build(BUST_TPL, [n + '_1', n + '_2'], blobs));
+async function writeBust(k, stems, blobs) {
+  for (const n of stems) await writeAt(bustAt(k, n), G4TX.build(BUST_TPL, [n + '_1', n + '_2'], blobs));
   return stems;
 }
 
@@ -110,7 +111,7 @@ async function readKitTop(file) {
   const cvs = im => { const c = document.createElement('canvas'); c.width = im.w; c.height = im.h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data.buffer || im.data), im.w, im.h), 0, 0); return c; };
   const parts = {};
   for (const e of g.ents) {
-    const m = /(_\d\d)(oc|msk)?$/.exec(e.name); if (!m) continue;
+    const m = /(_\d\d)(oc|msk)?$/.exec(e.name); if (!m || (parts[m[1]] && parts[m[1]][m[2] || 'img'])) continue;   // the first: a file with female images has them after
     const im = G4TX.decodeEntry(bytes, e); if (!im) continue;
     (parts[m[1]] = parts[m[1]] || {})[m[2] || 'img'] = cvs(im);
   }
@@ -169,7 +170,7 @@ async function makeBusts(k, base, progress) {
     const img = BustRenderer.render(shirt, skin, tx.parts, [cam[2], neckTop(skin) + cam[3], cam[1]]);
     const enc = rgba => { const out = new Uint8Array(256 * 256); BC7.encode(rgba, 256, 256, out, 0); return out; };
     const blobs = [enc(img.colour), enc(img.mask)]; made[job.key] = { job, blobs };
-    names.push(...await writeBust(job.stems, blobs));
+    names.push(...await writeBust(k, job.stems, blobs));
     if (!(j % 3)) await sleep(0);
   }
   // Bodies whose models the reference folder does not have (the special ones: variants 31, 35, 41, 42 / 81, 85, 91, 92 …):
@@ -180,7 +181,7 @@ async function makeBusts(k, base, progress) {
     const score = m => (m.job.ti === job.ti ? 0 : 8) + ((+m.job.name.slice(5, 7) > 50) === gk ? 0 : 4) + (m.job.name.slice(-1) === alt ? 0 : 2) + (/^(01|51)$/.test(m.job.name.slice(5, 7)) ? 0 : 1);
     const src = Object.values(made).sort((a, b) => score(a) - score(b))[0];
     if (!src) continue;
-    names.push(...await writeBust(job.stems, src.blobs));
+    names.push(...await writeBust(k, job.stems, src.blobs));
   }
   return names;
 }
