@@ -1,4 +1,4 @@
-Custom Kits 2.3 - kits and crests for Inazuma Fantasy
+Custom Kits 2.5 - kits and crests for Inazuma Fantasy
 =====================================================
 
 What it is
@@ -31,6 +31,8 @@ How to use it
   Always close the game before you generate or delete anything.
 
 Notes
+  - The app remembers both folders: next time they come back by themselves,
+    or with one click on "Reconnect".
   - Your mods live in the app's mods folder, so a Fantasy update (its
     installer deletes the game's mods folder) does not take them: open the
     app again with "Custom Kits.bat" and they are linked again.

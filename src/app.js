@@ -93,15 +93,7 @@ function texFile(base, t) {
 }
 function status(msg, kind = '') { const s = $('#status'); s.textContent = msg; s.className = kind; }
 
-function idb(mode, fn) {
-  return new Promise((res, rej) => {
-    const o = indexedDB.open('customkits', 1);
-    o.onupgradeneeded = () => o.result.createObjectStore('h');
-    o.onerror = () => rej(o.error);
-    o.onsuccess = () => { const tx = o.result.transaction('h', mode), r = fn(tx.objectStore('h')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); };
-  });
-}
-async function savedHandle(key = 'mods') { try { return await idb('readonly', s => s.get(key)); } catch (e) { return null; } }
+const folders = folderMemory('customkits', 'h', { mods: { id: 'inazuma-mods', mode: 'readwrite' }, ref: { id: 'inazuma-ref', mode: 'read' } });
 async function checkRef(h) { // the reference folder, or the folder that holds it
   try { await dirAt(['data', 'dx11', 'chr', '_uniform'], false, h); return h; } catch (e) { /* maybe its parent */ }
   try { const r = await h.getDirectoryHandle('reference'); await dirAt(['data', 'dx11', 'chr', '_uniform'], false, r); return r; } catch (e) { return null; }
@@ -112,36 +104,15 @@ function connectRef(ask) {
   return refConnecting || (refConnecting = connectRef1(false).finally(() => { refConnecting = null; }));
 }
 let migrating = Promise.resolve();   // the mods' files rewritten at the start: the cards wait for it
-// the folder window, opened in the click itself: nothing is awaited before it (a browser shows it only right after a click)
-function pickRef() {
-  const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
-  let p;
-  try { p = window.showDirectoryPicker({ mode: 'read', id: 'inazuma-ref' }); } catch (e) { p = Promise.reject(e); }
-  return p.then(h => { console.info(`[reference] folder chosen: ${h.name} (${ms()} ms)`); return h; }, e => {
-    console.warn(`[reference] the folder window answered ${e && e.name}: ${e && e.message} (${ms()} ms)`);
-    // a person closing the window takes longer than a second: a faster «AbortError» is the browser refusing it
-    if (e && (e.name !== 'AbortError' || ms() < 1000)) status(T('The browser did not open the folder window ({err}). Open the app by double-clicking custom-kits.html and try again.', { err: e.name }), 'err');
-    return null;
-  });
-}
-// the folder remembered, if the browser still lets the app read it (a folder that moved can leave the browser waiting: 4 s at most)
-async function savedRef() {
-  const h = await savedHandle('ref'); if (!h) return null;
-  const wait = new Promise(res => setTimeout(() => { console.warn('[reference] the folder remembered did not answer'); res(null); }, 4000));
-  return Promise.race([wait, (async () => {
-    try { if (!h.queryPermission || await h.queryPermission({ mode: 'read' }) !== 'granted') return null; } catch (e) { return null; }
-    return checkRef(h);
-  })()]);
-}
 async function connectRef1(ask) {
-  // a click always opens the folder window at once (2.1.3): before, the app first looked at the folder remembered, and in the
-  // window the .bat opens that could take long enough (or never end) for the browser to refuse the folder window
-  let h = ask ? await pickRef() : await savedRef();
+  // a click never looks for the remembered folder first (2.1.3): in the window the .bat opens, that could take long enough
+  // (or never end) for the browser to refuse the folder window; it is read at the start, into folders.waiting
+  const h = ask instanceof FileSystemHandle ? ask : ask ? await folders.open('ref') : await folders.back('ref');
   if (!h) { renderRefBox(); return; }
   const r = await checkRef(h);
   if (!r) { status(T('That folder does not have the game’s files. Choose the «reference» folder (the one with data\\dx11 inside it).'), 'err'); renderRefBox(); return; }
   refRoot = r;
-  try { await idb('readwrite', s => s.put(r, 'ref')); } catch (e) { /* not remembered */ }
+  await folders.keep('ref', r);
   status(''); renderRefBox(); await renderBases(); if (mode === 'emblem') await renderEmblemBases();
   await migrating;
   if (store.kits.some(kitPending)) await bustsForAll();   // the cards and icons of the kits made before
@@ -150,20 +121,17 @@ function renderRefBox() {
   const box = $('#refbox'); box.textContent = '';
   if (refRoot) { box.append(el('p', { class: 'hint ok', text: mode === 'emblem' ? T('Reference folder connected: the game’s crests are below.') : T('Reference folder connected: {n} bases.', { n: bases().length }) })); return; }
   box.append(el('p', { class: 'hint', text: mode === 'emblem' ? T('Without the reference folder you can only make crests from your own pictures. Connect it to start from the game’s crests.') : T('Connect the reference folder to get the {m} kit bases.', { m: REF_CATALOG.length }) }),
-    el('button', { class: 'primary small', text: T('Connect the reference folder…'), onclick: () => connectRef(true) }));
+    el('button', { class: 'primary small', text: folders.waiting.ref ? T('Reconnect «{name}»', { name: folders.waiting.ref.name }) : T('Connect the reference folder…'), onclick: () => connectRef(true) }));
+  if (folders.waiting.ref) box.append(el('button', { class: 'small', text: T('Another folder…'), onclick: async () => { const h = await folders.choose('ref'); if (h) await connectRef(h); } }));
 }
-async function connect(saved) {
-  if (!window.showDirectoryPicker) { status(T('This app needs Microsoft Edge or Google Chrome.'), 'err'); return; }
-  let h = saved;
-  try {
-    if (h) { if (h.requestPermission && await h.requestPermission({ mode: 'readwrite' }) !== 'granted') return; }
-    else h = await window.showDirectoryPicker({ mode: 'readwrite', id: 'inazuma-mods' });
-  } catch (e) { return; }
+async function connect(h) {
+  $('#resume').hidden = !folders.waiting.mods;
+  if (!h) return;
   root = h;
   // the app's own mods folder: Custom Kits.bat links its mods into the game's (a Fantasy update deletes the game's mods folder)
   const isGame = async () => { for (const n of ['VRFW.vrmod', 'VRFW']) { try { await h.getFileHandle(n); return true; } catch (e) { try { await h.getDirectoryHandle(n); return true; } catch (e2) { /* not this one */ } } } return false; };
   if (await isGame()) { status(T('That is the game’s «mods» folder. Choose the «mods» folder next to custom-kits.html: the app links its mods into the game.'), 'err'); root = null; return; }
-  try { await idb('readwrite', s => s.put(h, 'mods')); } catch (e) { /* not remembered, that is all */ }
+  await folders.keep('mods', h);
   await loadMods(); renderModPick();
   status('');
   $('#connect').hidden = true; $('#app').hidden = false;
@@ -312,7 +280,7 @@ async function adoptOldFiles() {
     }
     k.files = files; delete k.busts;
   }
-  for (const k of store.kits) if (k.bustRev === BUST_REV) for (const n of k.busts || []) {   // app 2.3 kept the card busts together
+  for (const k of store.kits) if (k.bustRev === bustRevOf(k)) for (const n of k.busts || []) {   // app 2.3 kept the card busts together
     let f; try { f = await fileAt([MOD, ...OLD_BUST_DIR, n + '_l.g4tx']); } catch (e) { continue; }   // already in the kit's folder
     await writeAt(bustAt(k, n), await f.arrayBuffer());
   }
@@ -1185,7 +1153,7 @@ async function generate() {
     const kit = { ...(old || {}), n, ...ids, name, price, base: cur.base.id, src: cur.base.src, files, num: { ...cur.num }, color: toHex(kitColours()[0]), icon3d: !cur.icon && cur.icon3d ? ICON_REV : false, customIcon: !!cur.icon };
     delete kit.busts; delete kit.bustRev;
     if (refRoot) {
-      try { kit.busts = await makeBusts(kit, cur.base, (i, t) => status(T('Generating the player cards: {n} of {t}…', { n: i, t }))); kit.bustRev = BUST_REV; }
+      try { kit.busts = await makeBusts(kit, cur.base, (i, t) => status(T('Generating the player cards: {n} of {t}…', { n: i, t }))); kit.bustRev = bustRevOf(kit); }
       catch (e) { console.error(e); status(T('The player cards were not generated: ') + e.message, 'err'); await sleep(1500); }
     }
     if (old) store.kits[store.kits.indexOf(old)] = kit; else { store.next = n; store.kits.push(kit); }
@@ -1201,7 +1169,9 @@ async function generate() {
 const ICON_REV = 5;   // the kits whose icons were made by an older version get new ones
 const iconOld = k => !k.customIcon && k.icon3d !== ICON_REV;
 const BUST_REV = 7;   // the cards made by an older version are made again (7: the names of VRFW 0.4.6; 2: the extra parts, the cuts with the bottom listed first; 4: the special bodies; 5: the raised-collar files; 6: the cuts)
-const bustOld = k => !k.busts || k.bustRev !== BUST_REV;
+// 8: the cards of the female bodies, only for the bases that have them (Gemini Storm, Epsilon, Genesis)
+const bustRevOf = k => (findBase(k) || { textures: [] }).textures.some(t => t.kind === 'female') ? 8 : BUST_REV;
+const bustOld = k => !k.busts || k.bustRev !== bustRevOf(k);
 const kitPending = k => (bustOld(k) || iconOld(k)) && !!findBase(k);
 async function bustsForAll() {
   if (busy) return;
@@ -1211,7 +1181,7 @@ async function bustsForAll() {
   try {
     for (const [i, k] of todo.entries()) {
       const base = findBase(k);
-      if (bustOld(k)) { k.busts = await makeBusts(k, base, (a, t) => status(T('Cards of «{name}» ({i} of {n}): {a} of {t}…', { name: k.name, i: i + 1, n: todo.length, a, t }))); k.bustRev = BUST_REV; }
+      if (bustOld(k)) { k.busts = await makeBusts(k, base, (a, t) => status(T('Cards of «{name}» ({i} of {n}): {a} of {t}…', { name: k.name, i: i + 1, n: todo.length, a, t }))); k.bustRev = bustRevOf(k); }
       if (iconOld(k)) {
         const mi = base.textures.findIndex(t => !t.kind && t.role.startsWith('Campo · principal'));
         if (mi >= 0 && k.files[mi]) {
@@ -1235,7 +1205,8 @@ async function deleteKit(k) {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  $('#pick').addEventListener('click', () => connect(null));
+  $('#pick').addEventListener('click', async () => connect(await folders.choose('mods')));
+  $('#resume').addEventListener('click', async () => connect(await folders.again('mods')));
   $('#prev').addEventListener('click', () => goStep(cur.step - 1));
   $('#next').addEventListener('click', () => cur.step === stepsOf().length - 1 ? (isEmblem() ? generateEmblem() : generate()) : goStep(cur.step + 1));
   $('#again').addEventListener('click', () => { cur = null; document.querySelectorAll('#bases .row, #ebases .ebase').forEach(r => r.classList.remove('on')); showStep(); });
@@ -1264,6 +1235,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('#iconreset').addEventListener('click', () => { cur.icon = null; drawIconPreview(); });
   setupDrag();
   if (!window.showDirectoryPicker) { status(T('This app needs Microsoft Edge or Google Chrome.'), 'err'); return; }
-  const h = await savedHandle();
-  if (h) { $('#resume').hidden = false; $('#resumename').textContent = h.name; $('#resume').addEventListener('click', () => connect(h)); }
+  folders.back('ref');   // only to have it in folders.waiting before the first click
+  const h = await folders.back('mods');
+  if (folders.waiting.mods) $('#resumename').textContent = folders.waiting.mods.name;
+  await connect(h);
 });

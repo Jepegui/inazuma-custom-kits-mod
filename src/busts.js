@@ -7,7 +7,7 @@
 // Each bust is drawn from the game's own meshes bent into the portrait pose (pose sets of the body types) and the kit's
 // texture, framed as the game's busts (fitted on existing busts), unlit; the second image is the mask of the skin.
 const OLD_BUST_DIR = ['Framework', 'GameFiles', 'menu', '200_icon', '10_icon_chr', 'uniform'];   // up to app 2.3
-const bustAt = (k, n) => texAt([kitId(k), /_20_\d\d$/.test(n) ? 'Away' : 'Home', 'minifaces', n + '_l.g4tx']);
+const bustAt = (k, n) => texAt([kitId(k), /_2\d_\d\d$/.test(n) ? 'Away' : 'Home', 'minifaces', n + '_l.g4tx']);
 const BUST_SKIN = [228, 172, 138], BUST_MASK = [181, 247, 255];
 // body variant -> [pose set, pixels per metre, centre x, centre y above the top of the neck]
 let BUST_CAMS = {1: [0, 426, -0.008, 0.1045], 2: [0, 414, -0.004, 0.091], 3: [1, 382, 0.0, 0.1035], 4: [1, 384, -0.002, 0.104], 5: [2, 424, -0.006, 0.0675], 6: [1, 352, 0.006, 0.084], 7: [2, 342, 0.004, 0.06], 8: [1, 440, -0.006, 0.0775]};
@@ -106,12 +106,13 @@ async function writeBust(k, stems, blobs) {
   return stems;
 }
 
-async function readKitTop(file) {
+// keep(name): the images to read, for a file that has the male and the female ones
+async function readKitTop(file, keep = () => true) {
   const bytes = new Uint8Array(await (await fileAt(texAt(file.split('/')))).arrayBuffer()), g = G4TX.parse(bytes);
   const cvs = im => { const c = document.createElement('canvas'); c.width = im.w; c.height = im.h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data.buffer || im.data), im.w, im.h), 0, 0); return c; };
   const parts = {};
   for (const e of g.ents) {
-    const m = /(_\d\d)(oc|msk)?$/.exec(e.name); if (!m || (parts[m[1]] && parts[m[1]][m[2] || 'img'])) continue;   // the first: a file with female images has them after
+    const m = /(_\d\d)(oc|msk)?$/.exec(e.name); if (!m || !keep(e.name) || (parts[m[1]] && parts[m[1]][m[2] || 'img'])) continue;   // the first: a file with female images has them after
     const im = G4TX.decodeEntry(bytes, e); if (!im) continue;
     (parts[m[1]] = parts[m[1]] || {})[m[2] || 'img'] = cvs(im);
   }
@@ -131,20 +132,22 @@ function partTex(parts, p) {
 async function makeBusts(k, base, progress) {
   const names = [], jobs = [];
   for (let ti = 0; ti < base.textures.length; ti++) {
-    const t = base.textures[ti], file = k.files[ti];
-    if (t.kind || !file || !t.busts) continue;
+    const t = base.textures[ti], of = t.kind === 'female' ? t.of : ti, file = k.files[of];   // the female images are in the male one's file
+    if (!file || !t.busts) continue;
     const seen = {}, home = (t.mesh || '').split('/').slice(0, -1).join('/');
     for (const [mesh, skin] of t.busts) {
       const mb = mesh.split('/').pop().replace(/\.g4md$/, ''), alt = (seen[mb] = seen[mb] || []);
       if (!alt.includes(skin)) alt.push(skin);
       const a = alt.indexOf(skin); if (a > 1) continue;
-      const v = +mb.slice(-2), tex = servedName(k, base, ti, v > 50);
+      const v = +mb.slice(-2), tex = servedName(k, base, of, v > 50);
       // the body variant, counted from 51 for a goalkeeper's texture also on the meshes that start at 01 (u000201 …)
       const body = String(v <= 50 && tex.slice(5, 7) === '51' ? v + 50 : v).padStart(2, '0'), name = `${tex.slice(0, 5)}${body}${tex.slice(7)}_${a}`;
       // a cut of the kit (sleeves rolled up, bare shoulders, navel …: a mesh outside the kit's own folder) has only the
       // <mesh>_<texture>_00 card; a body of the kit has <name>0 / <name>1 and, for its first neck, <mesh>_<texture>_00 too
       const cut = home && !mesh.startsWith(home + '/'), byMesh = `${mb}_${tex}_00`;
       const stems = cut ? [byMesh] : [name + '0', name + '1', ...(a === 0 ? [byMesh] : [])];
+      // Genesis's own female texture ends in 1 (u021201_11), and so do the cards the game asks for it (u021202_11_00)
+      if (t.kind && base.rename) stems.push(...stems.map(n => n.replace(/_([12])0_/, '_$11_')));
       const key = cut ? byMesh : name;
       if (jobs.some(j => j.key === key)) continue;   // two meshes of the same body variant: one bust
       jobs.push({ ti, file, mesh, skin, name, key, stems });
@@ -153,8 +156,8 @@ async function makeBusts(k, base, progress) {
   const texCache = {}, made = {}, missing = [];
   for (const [j, job] of jobs.entries()) {
     if (progress) progress(j + 1, jobs.length);
-    if (!texCache[job.file]) texCache[job.file] = await readKitTop(job.file);
-    const tx = texCache[job.file]; if (!tx.top) continue;
+    if (!texCache[job.ti]) texCache[job.ti] = await readKitTop(job.file, n => ownImage(base, job.ti, n, true));
+    const tx = texCache[job.ti]; if (!tx.top) continue;
     let shirtRaw, skinRaw;
     try { [shirtRaw, skinRaw] = await Promise.all([loadMesh(job.mesh), loadMesh(job.skin)]); } catch (e) { console.warn('bust: no model', job.name, e.message); missing.push(job); continue; }
     const v = bustVariant(job.mesh);

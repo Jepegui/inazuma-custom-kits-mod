@@ -1,4 +1,4 @@
-Custom Kits 2.3 - equipamentos e emblemas para o Inazuma Fantasy
+Custom Kits 2.5 - equipamentos e emblemas para o Inazuma Fantasy
 ================================================================
 
 O que é
@@ -33,6 +33,8 @@ Como usar
   Fecha sempre o jogo antes de gerar ou apagar alguma coisa.
 
 Notas
+  - A app lembra-se das duas pastas: da próxima vez voltam sozinhas, ou com
+    um clique em "Religar".
   - Os teus mods ficam na pasta mods da app, por isso uma atualização do
     Fantasy (o instalador apaga a pasta mods do jogo) não os leva: volta a
     abrir a app pelo "Custom Kits.bat" e ficam ligados outra vez.

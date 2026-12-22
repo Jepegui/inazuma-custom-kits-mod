@@ -1,4 +1,4 @@
-Custom Kits 2.3 - equipaciones y escudos para Inazuma Fantasy
+Custom Kits 2.5 - equipaciones y escudos para Inazuma Fantasy
 =============================================================
 
 Qué es
@@ -32,6 +32,8 @@ Cómo usarla
   Cierra siempre el juego antes de generar o borrar algo.
 
 Notas
+  - La app recuerda las dos carpetas: la próxima vez vuelven solas, o con un
+    clic en "Reconectar".
   - Tus mods se guardan en la carpeta mods de la aplicación, así que una
     actualización de Fantasy (el instalador borra la carpeta mods del juego)
     no se los lleva: vuelve a abrir la aplicación con "Custom Kits.bat" y
