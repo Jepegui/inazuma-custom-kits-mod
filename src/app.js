@@ -56,7 +56,7 @@ const DEFAULT_TAB = 8;   // the series with the fewest kits of the game
 const tabOf = () => SERIES.find(x => x[0] === (store.tab ?? DEFAULT_TAB));
 let store = { rev: 0, next: 0, kits: [], emblems: [], nextEm: 0 };   // what was made with this tool (kept inside the mod)
 let allMods = [];                   // every mod made with the app in the mods folder: { folder, store }
-const FILES_REV = 17;   // raise when modFiles() writes something new
+const FILES_REV = 18;   // raise when modFiles() writes something new
 let mode = 'kit';                   // what the side list offers: 'kit' or 'emblem'
 let cur = null;                     // the kit being edited
 let busy = false;
@@ -516,6 +516,7 @@ optional = true
     for (const r of renamedInUse()) out[`${[...RENAMED_DIR, r.from].join('/')}/game_file.toml`] = `type = "VRFW.Game.File"\nschema = 1\n\n[[add]]\ngame_path = "chr/${r.folder}"\n`;
   }
   emblemFiles(out);
+  if (itemPinsToml(store.catalog)) out[ITEM_PINS] = itemPinsToml(store.catalog);
   for (const e of store.emblems) sell(e, `${MOD}.${emblemItem(e)}`);
   if (Object.keys(sold).length) out[SHOP_TOML] = `type = "VRFW.Shop"\nif_mod = "VictoryRoadDeluxe"\n# Custom Kits: the kits and crests made with the app, sold in VictoryRoadDeluxe's General Store\n\n[[edit]]\nid = "VictoryRoadDeluxe.Shop.General_Store"\n` +
     Object.entries(sold).map(([p, items]) => `\n[[edit.sell]]\nprice = { "VR.Currency.Passion_Points" = ${p} }\nstock = 1\nitems = [\n${items.map(x => `  "${x}",\n`).join('')}]\n`).join('');
@@ -524,6 +525,7 @@ optional = true
 const renamedInUse = () => [...new Set(store.kits.map(k => { const b = findBase(k); return b && b.rename; }).filter(Boolean))];
 async function writeMod() {
   await adoptOldFiles();   // copies only: the old files go once the mod is written
+  store.catalog = await catalogPins();
   const files = modFiles(), enc = new TextEncoder();
   // every file is checked before anything is written: one wrong line and VRFW refuses the whole file
   for (const [p, text] of Object.entries(files)) if (p.endsWith('.toml') && typeof text === 'string') {
@@ -535,7 +537,7 @@ async function writeMod() {
   // leftovers of the first tests (X variants) and files of kits that are gone
   await removeAt([MOD, 'changelog.toml']);   // written up to FILES_REV 15: VRFW holds 5 pages of news for all the mods together
   await removeAt(['MeusKits'], true);   // the test mod this tool replaces
-  const optional = [PINS_TOML, SHOP_TOML, 'Interface/Sprites/kit_icons.toml', ...EMBLEM_TOMLS];
+  const optional = [PINS_TOML, ITEM_PINS, SHOP_TOML, 'Interface/Sprites/kit_icons.toml', ...EMBLEM_TOMLS];
   for (const p of optional) if (!(p in files)) await removeAt([MOD, ...p.split('/')]);
   try {   // the folders of kits that are gone
     const dir = await dirAt([MOD, ...KITS_DIR]), keep = new Set(store.kits.map(kitId)), names = [];
@@ -1125,6 +1127,16 @@ function recolourLike(a, b, f) {
   for (let i = 0, p = 0; i < f.w * f.h; i++, p += 4) { const d = fd[fp.idx[i]]; if (d) { out[p] += d[0]; out[p + 1] += d[1]; out[p + 2] += d[2]; } }
   return out;
 }
+// the number of a new kit or crest: the next one, or the first after it whose item has a catalog number of its own (lib/numbers.js)
+async function freeNumber(first, item) {
+  try { return freeItem(await (await fileAt(['game-numbers.txt'])).text(), allMods.map(m => [m.folder, m.store]), first, n => `${MOD}.${item(n)}`); }
+  catch (e) { console.warn('[numbers]', e.message); return first; }   // link-mods.ps1 has not written it: no game folder given yet
+}
+// the pins of the kits and crests already made that clash with an official mod's (lib/numbers.js); the ones it had when the list cannot be read
+async function catalogPins() {
+  try { return clashPins(await (await fileAt(['game-numbers.txt'])).text(), MOD, store, store.catalog); }
+  catch (e) { console.warn('[numbers]', e.message); return store.catalog; }
+}
 async function generate() {
   if (busy || !cur) return;
   const name = $('#kitname').value.trim(), price = Math.max(0, Math.min(9999, Math.round(+$('#kitprice').value || 0)));
@@ -1133,7 +1145,7 @@ async function generate() {
   try {
     // editing a kit: its number, item, icon and texture slot stay (the saves know it by its item); a copy is a new kit
     const old = cur.from && !cur.copy && store.kits.includes(cur.from) ? cur.from : null;
-    const n = old ? old.n : Math.max(store.next || 0, store.kits.reduce((m, k) => Math.max(m, k.n), 0)) + 1, files = [];
+    const n = old ? old.n : await freeNumber(Math.max(store.next || 0, store.kits.reduce((m, k) => Math.max(m, k.n), 0)) + 1, x => `kit_${uidOf()}_${x}`), files = [];
     const ids = old ? { item: old.item, icon: kitIconKey(old) } : { item: `kit_${uidOf()}_${n}`, icon: `uni_ck${uidOf()}${pad(n, 4)}` }, names = pieceNames(cur.base);
     const changed = new Set(names.filter((_, ti) => (cur.tex[ti].images || []).some(edited) || kitFileOf(ti)).map(pieceGroup));
     for (let ti = 0; ti < cur.base.textures.length; ti++) {

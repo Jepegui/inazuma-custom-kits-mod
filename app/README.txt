@@ -1,4 +1,4 @@
-Custom Kits 2.5 - kits and crests for Inazuma Fantasy
+Custom Kits 2.7 - kits and crests for Inazuma Fantasy
 =====================================================
 
 What it is
@@ -9,7 +9,7 @@ What it is
 
 You need
   - Windows with Microsoft Edge (it comes with Windows) or Google Chrome.
-  - Inazuma Fantasy 0.4.6 or later (with VRFW 0.4.6 and Victory Road Deluxe).
+  - Inazuma Fantasy 0.6.0 or later (game v7.3.1), with Victory Road Deluxe.
   - The "reference" folder with the game's files (data\dx11 and data\common),
     next to this file. It gives you every kit base, the game's crests, the
     3D view and the player cards. Without it you can only make crests from
@@ -45,5 +45,7 @@ Notes
     gets the new version) and "Copy" starts a new kit from it.
   - More than one mod: at the top, "+ New" makes another one with its own
     name, switched on or off on its own in the game's Mods screen.
+  - The app looks at the numbers used by the mods in the game's mods folder
+    and gives each kit and crest a free one, so none goes missing in the game.
   - Before you delete a kit or a crest, take it off your teams.
   - Do not use online play or cross-save with mods.

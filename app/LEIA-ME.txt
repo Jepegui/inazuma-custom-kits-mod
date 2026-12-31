@@ -1,4 +1,4 @@
-Custom Kits 2.5 - equipamentos e emblemas para o Inazuma Fantasy
+Custom Kits 2.7 - equipamentos e emblemas para o Inazuma Fantasy
 ================================================================
 
 O que é
@@ -10,8 +10,8 @@ O que é
 
 Precisas de
   - Windows com o Microsoft Edge (já vem com o Windows) ou o Google Chrome.
-  - O Inazuma Fantasy 0.4.6 ou mais recente (com o VRFW 0.4.6 e o Victory
-    Road Deluxe).
+  - O Inazuma Fantasy 0.6.0 ou mais recente (jogo v7.3.1), com o Victory
+    Road Deluxe.
   - A pasta "reference" com os ficheiros do jogo (data\dx11 e data\common),
     ao lado deste ficheiro. Dá-te todas as bases de equipamentos, os emblemas
     do jogo, o 3D e os cartões dos jogadores. Sem ela só podes fazer emblemas
@@ -46,5 +46,7 @@ Notas
     já o comprou fica com a versão nova) e "Copiar" começa um novo a partir dele.
   - Vários mods: em cima, "+ Novo" cria outro com nome próprio, que se liga
     ou desliga à parte no ecrã Mods do jogo.
+  - A app vê os números usados pelos mods da pasta mods do jogo e dá um livre
+    a cada equipamento e emblema, para nenhum desaparecer no jogo.
   - Antes de apagar um equipamento ou um emblema, tira-o das tuas equipas.
   - Não uses o modo online nem o cross-save com mods.

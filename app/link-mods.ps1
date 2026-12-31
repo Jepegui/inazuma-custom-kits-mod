@@ -8,7 +8,40 @@ $alive = Join-Path $own '.app-open'
 $pathFile = Join-Path $own 'game-path.txt'
 New-Item -ItemType Directory -Force $own | Out-Null
 
+# mods\game-numbers.txt: the catalog numbers the game's other mods have, for the app to give a new item one of its own: of each mod
+# (a folder or a .vrmod, which is a zip) its id, the state of the ones made with the apps and its pinned item numbers. Read only.
+$numbers = Join-Path $own 'game-numbers.txt'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Read-ModTomls($mod) {
+  if ($mod.PSIsContainer) {
+    $toml = Join-Path $mod.FullName 'mod.toml'; $pins = Join-Path $mod.FullName 'Framework/NumberPins'
+    if (Test-Path -LiteralPath $toml) { [IO.File]::ReadAllText($toml) }
+    if (Test-Path -LiteralPath $pins) { foreach ($f in Get-ChildItem -LiteralPath $pins -Filter *.toml) { [IO.File]::ReadAllText($f.FullName) } }
+  }
+  elseif ($mod.Extension -eq '.vrmod') {
+    $zip = [IO.Compression.ZipFile]::OpenRead($mod.FullName)
+    try {
+      $found = $zip.Entries | Where-Object { $_.FullName -match '^(files[\\/])?(mod\.toml|Framework[\\/]NumberPins[\\/][^\\/]+\.toml)$' } | Sort-Object { $_.Name -ne 'mod.toml' }   # (some have it all below files/)
+      foreach ($e in $found) { $r = New-Object IO.StreamReader($e.Open()); try { $r.ReadToEnd() } finally { $r.Dispose() } }
+    }
+    finally { $zip.Dispose() }
+  }
+}
+function Get-ItemNumbers($game) {
+  foreach ($mod in Get-ChildItem -LiteralPath $game) {
+    try {
+      foreach ($text in Read-ModTomls $mod) {
+        $rows = $text -split '\r?\n'
+        if ($rows -match '^space\s*=\s*"item_catalog"') { $rows -match '^".+"\s*=\s*\d+' }
+        elseif ($rows -notmatch '^type\s*=\s*"VRFW\.Framework\.NumberPins"' -and $rows -match '^id\s*=') { ($rows -match '^id\s*=')[0]; $rows -match '^# (CUSTOMKITS|TECHCOLOURS) ' }
+      }
+    }
+    catch { "# not read: $($mod.Name): $($_.Exception.Message)" }
+  }
+}
+
 $started = Get-Date
+$seen = ''
 while ($true) {
   $lines = @()
   $game = if (Test-Path $pathFile) { (Get-Content -LiteralPath $pathFile -Raw -Encoding UTF8).Trim().Trim('"') } else { '' }
@@ -35,6 +68,10 @@ while ($true) {
     }
   }
   Set-Content -LiteralPath $note -Value $lines -Encoding UTF8
+  if ($lines[0] -like 'game *') {   # read again only when a mod comes, goes or changes
+    $now = $game + (Get-ChildItem -LiteralPath $game | ForEach-Object { "|$($_.Name) $($_.LastWriteTimeUtc.Ticks) $((Get-Item -LiteralPath (Join-Path $_.FullName 'mod.toml') -ErrorAction SilentlyContinue).LastWriteTimeUtc.Ticks)" })
+    if ($now -ne $seen) { Set-Content -LiteralPath $numbers -Value @(Get-ItemNumbers $game) -Encoding UTF8; $seen = $now }
+  }
   # stop when the app has been closed for 2 minutes (and was opened at all within 15)
   $last = if (Test-Path $alive) { (Get-Item $alive).LastWriteTime } else { $started }
   if (((Get-Date) - $last).TotalMinutes -gt 2 -and ((Get-Date) - $started).TotalMinutes -gt 15) { break }

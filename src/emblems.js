@@ -302,9 +302,9 @@ async function generateEmblem() {
   const name = $('#emname').value.trim(), price = Math.max(0, Math.min(9999, Math.round(+$('#emprice').value || 0)));
   if (!name) { status(T('Give the crest a name before generating it.'), 'err'); $('#emname').focus(); return; }
   const old = cur.from && !cur.copy && store.emblems.includes(cur.from) ? cur.from : null;
-  const n = old ? old.n : Math.max(store.nextEm || 0, store.emblems.reduce((m, e) => Math.max(m, e.n), 0)) + 1;
   busy = true; $('#next').disabled = true; $('#prev').disabled = true;
   try {
+    const n = old ? old.n : await freeNumber(Math.max(store.nextEm || 0, store.emblems.reduce((m, e) => Math.max(m, e.n), 0)) + 1, x => `emblem_${uidOf()}_${x}`);
     const e = old ? { ...old, name, price } : { n, key: newEmblemKey(n), item: `emblem_${uidOf()}_${n}`, name, price, from: cur.key || null }, key = emblemKey(e);
     status(T('Generating the crest…')); await sleep(30);
     const px = finalPixels(cur.tex[0].images[0]);

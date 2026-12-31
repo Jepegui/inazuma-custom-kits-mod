@@ -36,7 +36,7 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 const PT_HTML = {
-  'sub': 'Equipamentos e emblemas para o Inazuma Fantasy · versão 2.2',
+  'sub': 'Equipamentos e emblemas para o Inazuma Fantasy · versão 2.7',
   'c.title': 'Liga a pasta «mods» da app',
   'c.where': 'É a pasta <b>mods</b> que está ao lado do <b>custom-kits.html</b> (o <b>Custom Kits.bat</b> cria-a). Os teus equipamentos e emblemas ficam lá, por isso uma atualização do Fantasy (que apaga a pasta mods do jogo) nunca os leva. Por exemplo:',
   'c.blocked': '⚠ Abre a app com o <b>Custom Kits.bat</b>: enquanto a app está aberta, ele liga cada um dos seus mods à pasta <b>mods</b> do jogo (colas onde está depois de ligar a pasta), para o jogo os ver, mesmo com o jogo em <b>Program Files</b>. O Edge e o Chrome não conseguem abrir pastas dentro de Program Files, Windows ou AppData, por isso mantém a própria app fora delas.',
@@ -222,7 +222,7 @@ const PT = {
 };
 
 const ES_HTML = {
-  "sub": "Equipaciones y escudos para Inazuma Fantasy · versión 2.2",
+  "sub": "Equipaciones y escudos para Inazuma Fantasy · versión 2.7",
   "c.title": "Conecta la carpeta «mods» de la app",
   "c.where": "Es la carpeta <b>mods</b> que está junto a <b>custom-kits.html</b> (<b>Custom Kits.bat</b> la crea). Tus equipaciones y escudos se guardan allí, así que una actualización de Fantasy (que borra la carpeta mods del juego) nunca se los lleva. Por ejemplo:",
   "c.blocked": "⚠ Abre la app con <b>Custom Kits.bat</b>: mientras la app está abierta, enlaza cada uno de sus mods con la carpeta <b>mods</b> del juego (pegas dónde está después de conectar la carpeta), para que el juego los vea, aunque el juego esté en <b>Program Files</b>. Edge y Chrome no pueden abrir carpetas dentro de Program Files, Windows o AppData, así que mantén la propia app fuera de ellas.",
